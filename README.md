@@ -2,6 +2,71 @@
 
 A static frontend for translating general threat reporting into evidence-based judgments for the fictional Zidane company. The warm paper/sage interface uses self-hosted Fraunces and DM Sans fonts, an asymmetric campaign desk, and evidence registers rather than decorative dashboard cards.
 
+## Visual walkthrough
+
+These are screenshots of the running frontend. The campaign desk shows the neutral starter cases. The populated analyst, comparison and export screens use the invented fixture in `tests/training.json`; they are demonstrations, not findings about actual Zidane systems or measured research results.
+
+### 1. Open a frozen case
+
+The campaign desk separates source reporting from company assumptions. Each case fixes the evidence passages, profile version and instruction set before an analyst begins.
+
+![Campaign desk with Volt Typhoon and Sandworm starter cases and explicit company assumptions](docs/images/01-campaign-desk.jpg)
+
+### 2. Assess source evidence
+
+An independent run starts with blank judgments. The analyst records source support, required access, the company connection, consequences, useful next steps and separate confidence explanations. The saved decision is checked against the frozen rules.
+
+![Analyst workspace showing a synthetic source passage, frozen version references and a saved assessment](docs/images/02-analyst-workspace.jpg)
+
+### 3. Compare independent judgments
+
+Compare initial retain/defer/exclude decisions on identical frozen inputs and inspect disagreements. The 66.7% shown below comes from two matching decisions out of three **synthetic examples**; agreement is not a correctness score.
+
+![Two synthetic analyst runs compared side by side with retained, deferred and excluded evidence](docs/images/03-analyst-comparison.jpg)
+
+### 4. Export after review
+
+Select the reviewed view to preserve reviewer decisions alongside the original analysis. JSON, CSV and Markdown keep the case context; MISP export additionally requires completion and a review of every candidate, and includes reviewed retained findings only. Downloads do not contact a MISP server.
+
+![Reviewed export screen with three of three candidate decisions checked and JSON, CSV, Markdown and MISP downloads](docs/images/04-reviewed-exports.jpg)
+
+## Analysis workflow
+
+Independent runs share neutral inputs, not each other's answers. Comparison uses the initial decisions; a different reviewer appends decisions and reasons without rewriting them.
+
+```mermaid
+flowchart TD
+    Sources["Register source passages"] --> Case["Freeze evidence, profile and rules"]
+    Config["Version company profile and instruction set"] --> Case
+    Case --> A["Analyst A: independent run"]
+    Case --> B["Analyst B: independent run"]
+    A --> Compare["Compare initial decisions and explain disagreements"]
+    B --> Compare
+    A --> Review["Different reviewer checks every candidate"]
+    B --> Review
+    Review --> Reports["Reviewed JSON, CSV and Markdown"]
+    Review --> MISP["MISP JSON: reviewed retained findings only"]
+```
+
+Complete every candidate assessment and all seven summary responses before freezing a run. ATT&CK mapping is optional, and there is no finding quota. Missing evidence or an unresolved essential company detail prevents retention.
+
+## Browser architecture
+
+The static host supplies the interface and starter files. Application logic, saves and interchange run in the browser; collaboration uses manually transferred files.
+
+```mermaid
+flowchart TD
+    Host["Static host: HTML, JavaScript, CSS, fonts and seed"] --> UI["Browser interface: app.js"]
+    UI --> Core["core.js: rules, snapshots, comparison and exports"]
+    UI --> Storage["storage.js: revision-checked atomic saves"]
+    Storage --> DB["IndexedDB in this browser"]
+    Storage --> Memory["Session-only fallback if storage is unavailable"]
+    UI <--> Files["Local JSON imports and file downloads"]
+    Files <-->|Manual transfer| Other["Another analyst browser"]
+```
+
+Analyst and reviewer names are local labels, not authenticated identities. The app has no shared server database, cloud synchronization or live MISP connection. Download backups to preserve work across devices.
+
 ## Run locally
 
 ```sh
