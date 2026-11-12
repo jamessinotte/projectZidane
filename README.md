@@ -2,6 +2,8 @@
 
 A static frontend for translating general threat reporting into evidence-based judgments for the fictional Zidane company. The warm paper/sage interface uses self-hosted Fraunces and DM Sans fonts, an asymmetric campaign desk, and evidence registers rather than decorative dashboard cards.
 
+**Frontend only:** all application logic runs in the visitor's browser. Production hosting needs only the files in `dist/`; Python and Node are not application-server requirements. Saved work stays in that browser's IndexedDB.
+
 ## Visual walkthrough
 
 These are screenshots of the running frontend. The campaign desk shows the neutral starter cases. The populated analyst, comparison and export screens use the invented fixture in `tests/training.json`; they are demonstrations, not findings about actual Zidane systems or measured research results.
@@ -90,6 +92,29 @@ For a host with repository settings:
 This repository contains the portable frontend source and tests. Hosting-specific project IDs are omitted so the files can be deployed independently. The existing hosted preview is private to its owner: https://zidane-cti-73b91.jamessinotte.chatgpt.site/.
 
 Serve over HTTP for local development; opening `index.html` with `file://` does not support module loading and starter-data fetches consistently.
+
+### Free hosting: Cloudflare Pages
+
+Cloudflare Pages has a Free plan and can deploy from a **private GitHub repository**. Connect `jamessinotte/projectZidane` to a Pages project, then use these settings:
+
+| Cloudflare Pages setting | Value |
+| --- | --- |
+| Framework preset | None |
+| Production branch | `main` |
+| Build command | `exit 0` |
+| Build output directory | `dist` |
+| Root directory | Repository root |
+| Runtime environment variables | None |
+
+Open **Workers & Pages**, create a **Pages** project, connect the GitHub repository, apply the settings above, and deploy. Cloudflare supplies a `pages.dev` address and can redeploy when `main` changes. A custom domain is optional.
+
+For a manual deployment without Git integration, use Pages **Direct Upload** and upload the `dist` folder, with `index.html` at the uploaded root.
+
+The repository can remain private while the website is public. Frontend files delivered to visitors are viewable by those visitors; the app's locally saved analyses and backups are not uploaded by hosting `dist/`.
+
+GitHub Pages on GitHub Free requires a public repository; Pages from a private repository requires an eligible paid GitHub plan. Cloudflare Pages avoids that constraint for this static prototype.
+
+Official setup references: [Cloudflare static HTML deployment](https://developers.cloudflare.com/pages/framework-guides/deploy-anything/), [private-repository integration](https://developers.cloudflare.com/pages/get-started/git-integration/), [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/), [Free-plan limits](https://developers.cloudflare.com/pages/platform/limits/), and [GitHub Pages availability](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
 
 ## Data and collaboration
 
