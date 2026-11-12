@@ -1,18 +1,18 @@
 # Project Zidane · CTI Prototype
 
-A static frontend for translating general threat reporting into evidence-based judgments for the fictional Zidane company. The warm paper/sage interface uses self-hosted Fraunces and DM Sans fonts, an asymmetric campaign desk, and evidence registers rather than decorative dashboard cards.
+A static frontend for translating general threat reporting into evidence-based judgments for the fictional Zidane company. The sky-blue and white interface uses self-hosted Fraunces and DM Sans fonts, a horizontal navigation bar, and an asymmetric casebook with ruled evidence registers.
 
 **Frontend only:** all application logic runs in the visitor's browser. Production hosting needs only the files in `dist/`; Python and Node are not application-server requirements. Saved work stays in that browser's IndexedDB.
 
 ## Visual walkthrough
 
-These are screenshots of the running frontend. The campaign desk shows the neutral starter cases. The populated analyst, comparison and export screens use the invented fixture in `tests/training.json`; they are demonstrations, not findings about actual Zidane systems or measured research results.
+These are screenshots of the running frontend. The casebook shows the neutral starter cases. The populated analyst, comparison and export screens use the invented fixture in `tests/training.json`; they are demonstrations, not findings about actual Zidane systems or measured research results.
 
 ### 1. Open a frozen case
 
-The campaign desk separates source reporting from company assumptions. Each case fixes the evidence passages, profile version and instruction set before an analyst begins.
+The casebook separates source reporting from company assumptions. Each case fixes the evidence passages, profile version and instruction set before an analyst begins.
 
-![Campaign desk with Volt Typhoon and Sandworm starter cases and explicit company assumptions](docs/images/01-campaign-desk.jpg)
+![Sky-blue and white casebook with Volt Typhoon and Sandworm starter cases and explicit company assumptions](docs/images/01-campaign-desk.jpg)
 
 ### 2. Assess source evidence
 
