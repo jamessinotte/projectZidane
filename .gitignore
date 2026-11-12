@@ -1,0 +1,13 @@
+node_modules/
+.env*
+artifacts/
+qa/
+tests/output/
+*.log
+
+# Local hosting identity and analyst data
+.openai/
+*.sqlite
+*.sqlite3
+*.db
+zidane_workspace_backup*.json

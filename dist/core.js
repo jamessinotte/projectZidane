@@ -1,0 +1,483 @@
+/* Project Zidane: browser-independent records, rules, review and interchange. */
+export const VERSION = '1.0.0';
+export const DECISIONS = ['retain', 'defer', 'exclude'];
+export const RELEVANCE = ['directly relevant', 'strongly analogous', 'generally instructive', 'background'];
+export const CONFIDENCE = ['unassessed', 'low', 'medium', 'high'];
+export const CONNECTIONS = ['unknown', 'established', 'analogous', 'none'];
+export const EVIDENCE = ['unchecked', 'supports', 'unclear', 'unsupported'];
+export const CAUSES = ['interface', 'unclear source', 'missing Zidane information', 'unclear rule', 'reasonable difference in judgment'];
+export const KINDS = ['profile', 'rules', 'source', 'candidate', 'baseline', 'run', 'disagreement'];
+const SCALARS = new Set(['relevance', 'connection_status', 'evidence_confidence.level', 'relevance_confidence.level']);
+const LISTS = new Set(['tags', 'profile_categories']);
+const FIELDS = new Set([...SCALARS, ...LISTS]);
+const OPS = new Set(['equals', 'in', 'contains_any', 'has_value']);
+const forbidden = new Set(['__proto__', 'constructor', 'prototype']);
+const own = (object, key) => Object.hasOwn(object, key);
+export const clone = value => structuredClone(value);
+export const now = () => new Date().toISOString();
+export const newId = prefix => `${prefix}-${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+export const identity = value => value.trim().toLowerCase().replaceAll('ß', 'ss').replaceAll('ς', 'σ');
+const text = value => typeof value === 'string';
+const present = value => text(value) && value.trim().length > 0;
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+function requireThat(condition, message) { if (!condition) throw new Error(message); }
+function safeId(value) { requireThat(present(value) && value.length <= 200 && !forbidden.has(value), 'Invalid record ID.'); return value; }
+const equal = (a, b) => canonical(a) === canonical(b);
+
+export function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(', ')}]`;
+  if (object(value)) return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}: ${canonical(value[k])}`).join(', ')}}`;
+  requireThat(value === null || text(value) || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value)), 'Records must contain finite JSON values.');
+  return JSON.stringify(value);
+}
+export async function fingerprint(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical(value)));
+  return [...new Uint8Array(digest)].map(n => n.toString(16).padStart(2, '0')).join('');
+}
+export function validUrl(value) {
+  try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && Boolean(url.hostname); } catch { return false; }
+}
+export function blankAssessment() {
+  return {
+    evidence_status: 'unchecked', evidence_reason: '', required_access: '', profile_asset_ids: [],
+    connection_status: 'unknown', connection_reason: '', zidane_pathway: '', consequence: '', next_step: '',
+    targetable_function: '', defensive_requirement: '', intelligence_requirement: '', assumptions: '', unknowns: '',
+    essential_unknowns: true, relevance: 'generally instructive',
+    evidence_confidence: {level: 'unassessed', reason: ''}, relevance_confidence: {level: 'unassessed', reason: ''},
+    tags: [], attack_ids: [], notes: '',
+  };
+}
+export function mergedAssessment(value = {}) {
+  const result = blankAssessment();
+  for (const key of Object.keys(result)) if (own(value, key)) result[key] = clone(value[key]);
+  return result;
+}
+export function validateProfile(profile) {
+  requireThat(object(profile), 'The profile must be a JSON object.');
+  safeId(profile.version);
+  requireThat(Array.isArray(profile.assets), 'Profile assets must be a list.');
+  for (const field of ['name', 'notes']) requireThat(text(profile[field] ?? ''), `Profile ${field} must be text.`);
+  const seen = new Set();
+  for (const asset of profile.assets) {
+    requireThat(object(asset), 'Every profile entry must be an object.');
+    for (const field of ['id', 'name', 'category', 'status', 'description', 'basis']) requireThat(present(asset[field]), `Every profile entry needs a nonempty ${field}.`);
+    safeId(asset.id);
+    requireThat(!seen.has(asset.id), 'Profile entry IDs must be unique.'); seen.add(asset.id);
+    requireThat(['confirmed', 'assumption', 'absent'].includes(asset.status), 'Unknown profile status.');
+  }
+}
+export function validateQuestions(questions) {
+  requireThat(Array.isArray(questions) && questions.length === 7 && questions.every(present) && new Set(questions).size === 7, 'Provide seven distinct, nonempty summary questions.');
+}
+export function validateRules(ruleset) {
+  requireThat(object(ruleset), 'The instruction set must be a JSON object.'); safeId(ruleset.version);
+  requireThat(Array.isArray(ruleset.rules), 'Rules must be a list.');
+  requireThat(typeof (ruleset.require_translation_fields ?? false) === 'boolean', 'require_translation_fields must be true or false.');
+  const seen = new Set();
+  for (const rule of ruleset.rules) {
+    requireThat(object(rule), 'Every rule must be an object.');
+    for (const key of ['id', 'name', 'reason']) requireThat(present(rule[key]), `Every rule needs a nonempty ${key}.`);
+    safeId(rule.id); requireThat(!seen.has(rule.id), 'Rule IDs must be unique.'); seen.add(rule.id);
+    requireThat(DECISIONS.includes(rule.decision), 'Use retain, defer or exclude as the decision.');
+    requireThat(typeof (rule.enabled ?? true) === 'boolean', 'Rule enabled must be true or false.');
+    requireThat(Array.isArray(rule.all) && rule.all.length > 0, 'Every rule needs at least one condition under all.');
+    for (const c of rule.all) {
+      requireThat(object(c) && text(c.field) && FIELDS.has(c.field), 'Unsupported rule field.');
+      requireThat(text(c.op) && OPS.has(c.op), 'Unsupported rule operator.');
+      requireThat(!(LISTS.has(c.field) && ['equals', 'in'].includes(c.op)), 'List fields use contains_any or has_value.');
+      requireThat(!(SCALARS.has(c.field) && c.op === 'contains_any'), 'contains_any requires a list field.');
+      if (['in', 'contains_any'].includes(c.op)) requireThat(Array.isArray(c.value) && c.value.every(text), 'This operator needs a list of strings.');
+      if (c.op === 'equals') requireThat(text(c.value), 'equals needs a string value.');
+      if (c.op === 'has_value') requireThat(typeof c.value === 'boolean', 'has_value needs true or false.');
+    }
+  }
+}
+export function validateAssessment(a) {
+  requireThat(object(a), 'The assessment must be an object.');
+  for (const [field, options] of [['evidence_status', EVIDENCE], ['connection_status', CONNECTIONS], ['relevance', RELEVANCE]]) requireThat(options.includes(a[field]), `Invalid ${field}.`);
+  for (const field of ['profile_asset_ids', 'tags', 'attack_ids']) requireThat(Array.isArray(a[field]) && a[field].every(text), `${field} must be a list of strings.`);
+  for (const field of ['evidence_confidence', 'relevance_confidence']) requireThat(object(a[field]) && CONFIDENCE.includes(a[field].level) && text(a[field].reason), `Invalid ${field}.`);
+  requireThat(typeof a.essential_unknowns === 'boolean', 'essential_unknowns must be true or false.');
+  for (const key of Object.keys(blankAssessment()).filter(k => typeof blankAssessment()[k] === 'string' && !['evidence_status', 'connection_status', 'relevance'].includes(k))) requireThat(text(a[key]), `${key} must be text.`);
+}
+export function retentionIssues(candidate, assessment, profile, sources, requireTranslation = false) {
+  const a = mergedAssessment(assessment), issues = [], source = own(sources, candidate.source_id) ? sources[candidate.source_id] : null;
+  if (!source || !present(source.title) || !present(source.url)) issues.push('A named source and source link or reference are required.');
+  for (const [key, label] of [['source_location', 'Source location'], ['quote', 'Original passage'], ['observation', 'Reported observation']]) if (!present(candidate[key])) issues.push(`${label} is missing.`);
+  if (a.evidence_status !== 'supports') issues.push('An analyst must check that the passage supports the observation.');
+  for (const [key, label] of [['evidence_reason', 'Explanation of evidence support'], ['required_access', 'Required access'], ['connection_reason', 'Explanation of the profile connection'], ['zidane_pathway', 'Possible Zidane pathway'], ['consequence', 'Possible consequence'], ['next_step', 'Useful client action or question']]) if (!present(a[key])) issues.push(`${label} is missing.`);
+  if (!['established', 'analogous'].includes(a.connection_status)) issues.push('The profile connection is unknown or has been ruled out.');
+  if (!a.profile_asset_ids.length) issues.push('Select at least one supporting Zidane profile entry.');
+  for (const id of a.profile_asset_ids) {
+    const asset = profile.assets.find(p => p.id === id);
+    if (!asset) issues.push(`Profile entry ${id} is not in the frozen profile.`);
+    else if (asset.status !== 'confirmed') issues.push(`Profile entry '${asset.name}' is ${asset.status}; establish the required company detail first.`);
+  }
+  if (a.essential_unknowns) issues.push('An essential evidence or company detail is still unknown.');
+  if (a.relevance === 'background') issues.push('Background context stays separate from retained findings.');
+  if (requireTranslation) {
+    if (!present(a.targetable_function)) issues.push('Name the targetable Zidane function, as required by the translation method.');
+    if (!present(a.defensive_requirement) && !present(a.intelligence_requirement)) issues.push('Record a defensive requirement or an intelligence requirement for the client.');
+  }
+  for (const [key, label] of [['evidence_confidence', 'Evidence confidence'], ['relevance_confidence', 'Relevance confidence']]) if (a[key].level === 'unassessed' || !present(a[key].reason)) issues.push(`${label} needs a level and explanation.`);
+  return issues;
+}
+function matches(c, a, profile) {
+  const actual = c.field === 'profile_categories' ? profile.assets.filter(p => a.profile_asset_ids.includes(p.id)).map(p => p.category) : c.field.split('.').reduce((v, k) => v?.[k], a);
+  if (c.op === 'equals') return actual === c.value;
+  if (c.op === 'in') return c.value.includes(actual);
+  if (c.op === 'contains_any') return Array.isArray(actual) && actual.some(v => c.value.includes(v));
+  return (Array.isArray(actual) ? actual.length > 0 : Boolean(actual)) === c.value;
+}
+export function evaluate(candidate, value, profile, rules, sources) {
+  validateRules(rules); const a = mergedAssessment(value); validateAssessment(a);
+  const issues = retentionIssues(candidate, a, profile, sources, rules.require_translation_fields ?? false);
+  let decision = 'defer', reason = 'Complete the assessment and resolve the listed gaps.', matched = 'guard:incomplete', context = false;
+  if (a.evidence_status === 'unsupported' && present(a.evidence_reason)) [decision, reason, matched] = ['exclude', `The source does not support the proposed observation: ${a.evidence_reason}`, 'guard:unsupported'];
+  else if (a.relevance === 'background' && present(a.connection_reason)) [decision, reason, matched, context] = ['exclude', `Keep as context: ${a.connection_reason}`, 'guard:context', true];
+  else if (a.connection_status === 'none' && present(a.connection_reason) && a.evidence_status === 'supports' && present(a.evidence_reason)) [decision, reason, matched] = ['exclude', `No relevant connection in the documented profile: ${a.connection_reason}`, 'guard:no-connection'];
+  else if (!issues.length) {
+    reason = 'No enabled rule matched; analyst follow-up is required.'; matched = 'fallback:no-match';
+    for (const rule of rules.rules) if ((rule.enabled ?? true) && rule.all.every(c => matches(c, a, profile))) { [decision, reason, matched] = [rule.decision, rule.reason, rule.id]; break; }
+  }
+  return {decision, reason, matched_rule: matched, retention_issues: issues, context_only: context, rules_version: rules.version, profile_version: profile.version};
+}
+
+export function emptyWorkspace() {
+  return {schema: 'zidane.frontend.workspace.v1', id: newId('workspace'), created_at: now(), collections: Object.fromEntries(KINDS.map(k => [k, {}])), audit: [], imports: []};
+}
+export class ConflictError extends Error {}
+export class Repository {
+  constructor(state) { this.state = state; }
+  get(kind, id) { requireThat(KINDS.includes(kind) && own(this.state.collections[kind], id), `Unknown ${kind}: ${id}`); return clone(this.state.collections[kind][id]); }
+  list(kind) { requireThat(KINDS.includes(kind), 'Unknown record kind.'); return clone(Object.values(this.state.collections[kind])).sort((a, b) => b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id)); }
+  save(kind, id, data, actor, action, expected = 0, immutable = false) {
+    requireThat(KINDS.includes(kind), 'Unknown record kind.'); safeId(id); requireThat(present(actor), 'An analyst or reviewer name is required.'); canonical(data);
+    const records = this.state.collections[kind], current = own(records, id) ? records[id] : null;
+    if (immutable && current) throw new ConflictError('This version is frozen. Save a new version instead.');
+    if ((current?.revision ?? 0) !== expected) throw new ConflictError('This record changed. Reload the current record before saving.');
+    const at = now(), revision = expected + 1, record = {id, revision, data: clone(data), updated_at: at};
+    let payload = clone(data), format = 'record-snapshot';
+    if (kind === 'run' && current) {
+      payload = {};
+      for (const key of Object.keys(data)) if (!equal(current.data[key] ?? null, data[key])) {
+        if (['assessments', 'reviews', 'summary'].includes(key)) payload[key] = Object.fromEntries(Object.entries(data[key]).filter(([k, v]) => !equal(current.data[key]?.[k] ?? null, v)));
+        else payload[key] = clone(data[key]);
+      }
+      format = 'record-patch';
+    }
+    records[id] = record;
+    this.state.audit.push({sequence: this.state.audit.length + 1, at, actor: actor.trim(), action, kind, subject_id: id, revision, format, payload});
+    return clone(record);
+  }
+  audit(ids) { return clone(this.state.audit.filter(entry => !ids || ids.includes(entry.subject_id))); }
+}
+export function saveProfile(repo, profile, actor) { validateProfile(profile); return repo.save('profile', profile.version, profile, actor, 'profile.version.created', 0, true); }
+export function saveRules(repo, rules, actor) { validateRules(rules); validateQuestions(rules.questions); requireThat(typeof (rules.questions_confirmed ?? false) === 'boolean', 'questions_confirmed must be true or false.'); return repo.save('rules', rules.version, rules, actor, 'rules.version.created', 0, true); }
+export async function freezeCase(repo, campaign, name, profileVersion, ruleVersion, actor) {
+  requireThat(present(campaign) && present(name), 'A case name and campaign are required.');
+  const candidates = repo.list('candidate').map(r => r.data).filter(c => c.campaign === campaign).sort((a, b) => a.id.localeCompare(b.id));
+  const sources = Object.fromEntries(repo.list('source').filter(r => candidates.some(c => c.source_id === r.id)).map(r => [r.id, r.data]));
+  requireThat(candidates.every(c => own(sources, c.source_id)), 'Every candidate must reference a registered source.');
+  const profile = repo.get('profile', profileVersion).data, ruleset = repo.get('rules', ruleVersion).data;
+  validateProfile(profile); validateRules(ruleset); validateQuestions(ruleset.questions);
+  const inputs = {campaign, profile, ruleset, sources, candidates};
+  const baseline = {id: newId('case'), name: name.trim(), created_at: now(), created_by: actor, fingerprint: await fingerprint(inputs), ...inputs};
+  return repo.save('baseline', baseline.id, baseline, actor, 'case.frozen', 0, true);
+}
+export function createRun(repo, baselineId, name, analyst) {
+  const baseline = repo.get('baseline', baselineId).data;
+  requireThat(present(name), 'A run name is required.');
+  const run = {id: newId('run'), name: name.trim(), baseline_id: baselineId, campaign: baseline.campaign, analyst: analyst.trim(), status: 'draft', started_at: now(), completed_at: null, elapsed_minutes: null, assessments: {}, reviews: {}, summary: {}, validation: null};
+  return repo.save('run', run.id, run, analyst, 'run.created');
+}
+function ownedDraft(run, actor) {
+  requireThat(identity(run.analyst) === identity(actor), 'Choose your own analyst run.');
+  requireThat(run.status === 'draft', 'Completed analyses are frozen. Create a new run to repeat the analysis.');
+}
+function getCandidate(baseline, id) { const candidate = baseline.candidates.find(c => c.id === id); requireThat(candidate, 'Candidate is not in this frozen case.'); return candidate; }
+export function saveAssessment(repo, runId, candidateId, value, actor, expected) {
+  const run = repo.get('run', runId).data; ownedDraft(run, actor);
+  const b = repo.get('baseline', run.baseline_id).data, candidate = getCandidate(b, candidateId), a = mergedAssessment(value);
+  validateAssessment(a); a.evaluation = evaluate(candidate, a, b.profile, b.ruleset, b.sources); a.saved_at = now();
+  run.assessments[candidateId] = a;
+  return repo.save('run', runId, run, actor, 'assessment.saved', expected);
+}
+export function saveSummary(repo, runId, answers, actor, expected) {
+  const run = repo.get('run', runId).data; ownedDraft(run, actor);
+  requireThat(object(answers) && Object.entries(answers).every(([k, v]) => /^[0-6]$/.test(k) && text(v)), 'Summary answers must use question indexes 0 through 6 and text values.');
+  run.summary = clone(answers); return repo.save('run', runId, run, actor, 'summary.saved', expected);
+}
+export function completeRun(repo, runId, minutes, actor, expected) {
+  const run = repo.get('run', runId).data; ownedDraft(run, actor);
+  const b = repo.get('baseline', run.baseline_id).data;
+  requireThat(b.candidates.every(c => own(run.assessments, c.id)), 'Save an assessment for every candidate before completing the run.');
+  requireThat(b.ruleset.questions.every((_, i) => present(run.summary[String(i)])), 'Answer all seven summary prompts; state explicit unknowns where needed.');
+  requireThat(typeof minutes === 'number' && Number.isFinite(minutes) && minutes >= 0 && minutes < 1000000, 'Enter a nonnegative, finite completion time in minutes.');
+  Object.assign(run, {status: 'complete', completed_at: now(), elapsed_minutes: minutes});
+  return repo.save('run', runId, run, actor, 'run.completed', expected);
+}
+export function reviewCandidate(repo, runId, candidateId, decision, reason, reviewer, expected) {
+  const run = repo.get('run', runId).data;
+  requireThat(run.status === 'complete', 'Only completed runs enter review.');
+  requireThat(identity(reviewer) !== identity(run.analyst), 'Use a different person to independently review this run.');
+  requireThat(DECISIONS.includes(decision) && present(reason), 'A valid review decision and recorded reason are required.');
+  const b = repo.get('baseline', run.baseline_id).data, candidate = getCandidate(b, candidateId), a = run.assessments[candidateId];
+  requireThat(a, 'The candidate has no saved assessment.');
+  const issues = retentionIssues(candidate, a, b.profile, b.sources, b.ruleset.require_translation_fields ?? false);
+  requireThat(decision !== 'retain' || !issues.length, `Cannot retain this record until its evidence and profile gaps are resolved in a new analysis: ${issues.join(' ')}`);
+  const history = run.reviews[candidateId] ?? [], previous = history.at(-1)?.decision ?? a.evaluation.decision;
+  history.push({id: newId('review'), at: now(), reviewer: reviewer.trim(), decision, reason: reason.trim(), previous_decision: previous});
+  run.reviews[candidateId] = history;
+  if (run.validation) { run.validation_history = [...(run.validation_history ?? []), run.validation]; run.validation = null; }
+  return repo.save('run', runId, run, reviewer, 'review.recorded', expected);
+}
+export function saveValidation(repo, runId, values, reviewer, expected) {
+  const run = repo.get('run', runId).data, b = repo.get('baseline', run.baseline_id).data;
+  requireThat(run.status === 'complete' && identity(reviewer) !== identity(run.analyst), 'A different reviewer must assess a completed run.');
+  requireThat(b.candidates.every(c => run.reviews[c.id]?.length), 'Review all candidates, including exclusions, before scoring the case.');
+  validateMeasurements(values);
+  if (run.validation) run.validation_history = [...(run.validation_history ?? []), run.validation];
+  run.validation = {...clone(values), reviewer: reviewer.trim(), at: now()};
+  return repo.save('run', runId, run, reviewer, 'validation.recorded', expected);
+}
+function validateMeasurements(values) {
+  requireThat(object(values), 'Reviewer measurements must be an object.');
+  for (const key of ['traceability', 'usefulness']) requireThat(Number.isInteger(values[key]) && values[key] >= 1 && values[key] <= 5 && present(values[`${key}_reason`]), 'Both reviewer scores need a 1–5 value and explanation.');
+  for (const key of ['unsupported_initial', 'unsupported_remaining', 'missed_relevant', 'unanswered_questions']) requireThat(Number.isInteger(values[key]) && values[key] >= 0, 'Validation counts must be nonnegative integers.');
+  requireThat(values.unanswered_questions <= 7, 'Unanswered sponsor questions must be between 0 and 7.');
+  requireThat(values.unsupported_remaining <= values.unsupported_initial, 'Remaining unsupported claims cannot exceed those found initially.');
+  requireThat(present(values.notes), 'Record the review scope and limitations in the notes.');
+}
+export function effectiveEvaluation(run, candidateId, reviewed = false) {
+  const a = run.assessments[candidateId];
+  if (!a) return {decision: 'unassessed', reason: 'No saved assessment.', context_only: false};
+  const evaluation = clone(a.evaluation), history = run.reviews[candidateId] ?? [];
+  if (reviewed && history.length) Object.assign(evaluation, {decision: history.at(-1).decision, reason: history.at(-1).reason, reviewed_by: history.at(-1).reviewer});
+  return evaluation;
+}
+export function compareRuns(repo, leftId, rightId) {
+  requireThat(leftId !== rightId, 'Choose two different analyst runs.');
+  const left = repo.get('run', leftId).data, right = repo.get('run', rightId).data;
+  requireThat(left.status === 'complete' && right.status === 'complete', 'Complete both independent runs before comparing them.');
+  requireThat(identity(left.analyst) !== identity(right.analyst), 'Independent agreement needs two different analysts.');
+  requireThat(left.baseline_id === right.baseline_id, 'Compare runs from the same frozen case, profile, rules and evidence set.');
+  const b = repo.get('baseline', left.baseline_id).data, rows = []; let mappingBoth = 0, mappingAgree = 0;
+  for (const c of b.candidates) {
+    const a = left.assessments[c.id], d = right.assessments[c.id]; if (!a || !d) continue;
+    rows.push({candidate_id: c.id, title: c.title, left: a.evaluation.decision, right: d.evaluation.decision, agrees: a.evaluation.decision === d.evaluation.decision, left_reason: a.evaluation.reason, right_reason: d.evaluation.reason, left_relevance: a.relevance, right_relevance: d.relevance});
+    if (a.attack_ids.length && d.attack_ids.length) { mappingBoth++; if (equal([...new Set(a.attack_ids)].sort(), [...new Set(d.attack_ids)].sort())) mappingAgree++; }
+  }
+  const same = rows.filter(r => r.agrees).length;
+  return {left_run: leftId, right_run: rightId, baseline_id: left.baseline_id, n: rows.length, same, agreement_percent: rows.length ? Math.round(10000 * same / rows.length) / 100 : null, missing_in_one_run: [...new Set([...Object.keys(left.assessments), ...Object.keys(right.assessments)])].filter(k => Boolean(left.assessments[k]) !== Boolean(right.assessments[k])), optional_attack_comparable: mappingBoth, optional_attack_agreement_percent: mappingBoth ? Math.round(10000 * mappingAgree / mappingBoth) / 100 : null, rows};
+}
+export function logDisagreement(repo, comparison, candidateId, cause, note, actor) {
+  requireThat(CAUSES.includes(cause) && present(note), 'Choose a cause and explain the disagreement.');
+  const current = compareRuns(repo, comparison.left_run, comparison.right_run);
+  requireThat(current.rows.some(r => r.candidate_id === candidateId && !r.agrees), 'Choose a candidate whose initial decisions differ.');
+  const entry = {id: newId('difference'), at: now(), left_run: current.left_run, right_run: current.right_run, baseline_id: current.baseline_id, candidate_id: candidateId, cause, note: note.trim(), reviewer: actor.trim()};
+  return repo.save('disagreement', entry.id, entry, actor, 'disagreement.recorded', 0, true);
+}
+export function seedWorkspace(seed) {
+  const state = emptyWorkspace(), repo = new Repository(state);
+  for (const kind of ['profile', 'rules', 'source', 'candidate', 'baseline']) for (const data of seed[kind]) repo.save(kind, data.id ?? data.version, data, 'Setup', `${kind}.created`, 0, ['profile', 'rules', 'baseline'].includes(kind));
+  return state;
+}
+
+export function buildBundle(repo, runId, reviewed = false) {
+  const record = repo.get('run', runId), run = record.data, baseline = repo.get('baseline', run.baseline_id).data;
+  const records = baseline.candidates.map(c => ({candidate: c, source: baseline.sources[c.source_id], assessment: run.assessments[c.id] ?? null, initial_evaluation: effectiveEvaluation(run, c.id), effective_evaluation: effectiveEvaluation(run, c.id, reviewed), review_history: run.reviews[c.id] ?? []}));
+  const counts = {}; for (const r of records) counts[r.effective_evaluation.decision] = (counts[r.effective_evaluation.decision] ?? 0) + 1;
+  const changed = records.some(r => r.review_history.length && r.review_history.at(-1).decision !== r.initial_evaluation.decision);
+  const validation = run.validation, applies = validation ? reviewed || !changed : null;
+  let status = 'not assessed';
+  if (validation) {
+    const met = validation.traceability >= 4 && validation.usefulness >= 4 && validation.unsupported_remaining === 0 && validation.unanswered_questions === 0 && records.every(r => r.review_history.length);
+    status = applies ? (met ? 'reviewer targets met' : 'reviewer targets not met') : 'initial output not validated; scores apply to revised reviewer decisions';
+    if (!baseline.ruleset.questions_confirmed) status += '; exact sponsor questions still need confirmation';
+  }
+  const disagreements = repo.list('disagreement').map(r => r.data).filter(r => [r.left_run, r.right_run].includes(runId));
+  return {schema: 'zidane.run.v1', generated_at: now(), reviewed_view: reviewed, decision_view: reviewed ? 'latest reviewer decisions where available' : 'initial analyst decisions', run_revision: record.revision, run, baseline, records, counts,
+    quality: {reviewed_candidates: records.filter(r => r.review_history.length).length, total_candidates: records.length, target_status: status, validation_scope: validation ? 'latest reviewer decisions' : null, validation_applies_to_view: applies, summary_affected_by_review_changes: reviewed && changed, source_coverage_complete: Object.keys(baseline.sources).length > 0 && Object.values(baseline.sources).every(s => s.coverage === 'complete'), notice: 'Agreement is not correctness. Starter excerpts are not complete source coverage. No claim is made that either actor targets Zidane.'},
+    disagreements, audit: repo.audit([runId, baseline.id, ...disagreements.map(d => d.id)]), imported_audit: clone(repo.state.imports.filter(i => i.run_id === runId))};
+}
+export const jsonText = value => `${JSON.stringify(value, null, 2)}\n`;
+function csvCell(value) {
+  let s = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  if (/^[\s]*[=+@-]/u.test(s)) s = `'${s}`;
+  return `"${s.replaceAll('"', '""')}"`;
+}
+export function csvText(bundle) {
+  const fields = ['run_id','run_name','analyst','run_status','baseline_id','baseline_fingerprint','campaign','rules_version','profile_version','candidate_id','title','source_id','source_title','source_url','publisher','published','source_coverage','source_coverage_notes','source_location','quote','observation',...Object.keys(blankAssessment()),'initial_decision','initial_reason','effective_decision','effective_reason','matched_rule','context_only','retention_issues','review_history'];
+  const {run, baseline: b} = bundle;
+  const rows = bundle.records.map(item => {
+    const c = item.candidate, s = item.source, a = item.assessment ?? {}, initial = item.initial_evaluation, final = item.effective_evaluation;
+    const row = {run_id: run.id, run_name: run.name, analyst: run.analyst, run_status: run.status, baseline_id: b.id, baseline_fingerprint: b.fingerprint, campaign: b.campaign, rules_version: b.ruleset.version, profile_version: b.profile.version, candidate_id: c.id, title: c.title, source_id: s.id, source_title: s.title, source_url: s.url, publisher: s.publisher, published: s.published, source_coverage: s.coverage, source_coverage_notes: s.coverage_notes, source_location: c.source_location, quote: c.quote, observation: c.observation, initial_decision: initial.decision, initial_reason: initial.reason, effective_decision: final.decision, effective_reason: final.reason, matched_rule: initial.matched_rule, context_only: initial.context_only, retention_issues: initial.retention_issues ?? [], review_history: item.review_history};
+    for (const key of Object.keys(blankAssessment())) row[key] = a[key] ?? '';
+    return fields.map(k => csvCell(row[k])).join(',');
+  });
+  return `\uFEFF${fields.map(csvCell).join(',')}\r\n${rows.length ? `${rows.join('\r\n')}\r\n` : ''}`;
+}
+const mdSafe = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+export function markdownText(bundle) {
+  const {run, baseline: b} = bundle;
+  const out = [`# ${mdSafe(b.campaign)} case study`, '', `Run: ${mdSafe(run.name)} (${run.id})`, '', `Analyst: ${mdSafe(run.analyst)} · Status: ${run.status}`, '', `Profile ${b.profile.version} · Rules ${b.ruleset.version} · Case ${b.id}`, '', `Fingerprint: ${b.fingerprint}`, '', `Decision view: ${bundle.decision_view}`, '', 'This report separates source evidence from analyst judgments. It does not establish that the campaign targets Zidane.', '', '## Decision counts', '', ...['retain','defer','exclude','unassessed'].map(d => `- ${d}: ${bundle.counts[d] ?? 0}`), '', 'Zero retained findings is valid. No fixed finding count is required.', '', '## Source coverage', ''];
+  for (const s of Object.values(b.sources)) out.push(`### ${mdSafe(s.title)}`, '', mdSafe(s.url), '', `${mdSafe(s.publisher)} · ${mdSafe(s.published)}`, '', `Coverage: ${s.coverage}. ${mdSafe(s.coverage_notes)}`, '');
+  out.push('## Initial analyst campaign summary', '', 'These answers are frozen initial analyst judgments; reviewer changes do not rewrite them.', '');
+  if (bundle.quality.summary_affected_by_review_changes) out.push('Reviewer decisions differ from the initial analysis. Recheck these initial answers against the revised findings before using them as a final client summary.', '');
+  if (!b.ruleset.questions_confirmed) out.push('The seven prompts are provisional. Replace them with the sponsor’s exact questions before sponsor validation.', '');
+  b.ruleset.questions.forEach((q, i) => out.push(`### ${i + 1}. ${mdSafe(q)}`, '', mdSafe(run.summary[String(i)] || 'Unknown — the analyst has not answered this question.'), ''));
+  for (const [decision, heading] of [['retain','Retained findings'],['defer','Deferred questions'],['exclude','Exclusions and background context'],['unassessed','Unassessed evidence']]) {
+    out.push(`## ${heading}`, ''); const items = bundle.records.filter(i => i.effective_evaluation.decision === decision);
+    if (!items.length) out.push('None.', '');
+    for (const item of items) {
+      const c = item.candidate, s = item.source, a = item.assessment ?? {};
+      out.push(`### ${c.id} — ${mdSafe(c.title)}`, '', '**Source evidence**', '', `${mdSafe(s.title)} · ${mdSafe(c.source_location)}`, '', mdSafe(s.url), '', ...c.quote.split('\n').map(line => `> ${mdSafe(line)}`), '', `Reported observation: ${mdSafe(c.observation)}`, '', '**Analyst judgment**', '');
+      for (const [key, label] of [['required_access','Required access'],['profile_asset_ids','Profile entries'],['connection_reason','Profile connection'],['zidane_pathway','Possible Zidane pathway'],['targetable_function','Targetable function'],['consequence','Possible consequence'],['next_step','Action or question'],['defensive_requirement','Defensive requirement'],['intelligence_requirement','Intelligence requirement'],['assumptions','Assumptions'],['unknowns','Unknowns'],['relevance','Relevance'],['evidence_reason','Source support explanation'],['evidence_confidence','Evidence confidence'],['relevance_confidence','Relevance confidence'],['attack_ids','Optional ATT&CK IDs']]) {
+        let value = a[key]; if (object(value)) value = `${value.level} — ${value.reason}`; if (Array.isArray(value)) value = value.join(', ');
+        out.push(`${label}: ${mdSafe(value || 'Not recorded.')}`, '');
+      }
+      out.push(`Initial decision: ${item.initial_evaluation.decision}. ${mdSafe(item.initial_evaluation.reason)}`, '', `Output decision: ${item.effective_evaluation.decision}. ${mdSafe(item.effective_evaluation.reason)}`, '');
+      for (const review of item.review_history) out.push(`Review ${review.at} by ${mdSafe(review.reviewer)}: ${review.previous_decision} → ${review.decision}. ${mdSafe(review.reason)}`, '');
+    }
+  }
+  out.push('## Validation', '', bundle.quality.target_status, '', `Reviewed records: ${bundle.quality.reviewed_candidates} / ${bundle.quality.total_candidates}`, '');
+  if (run.validation) out.push('Reviewer measurements apply to the latest reviewer decisions.', '', '```json', JSON.stringify(run.validation, null, 2), '```', '');
+  else out.push('Reviewer measurements have not been recorded. No campaign validation results are claimed.', '');
+  out.push('## Frozen company profile', '', mdSafe(b.profile.notes ?? ''), '');
+  for (const a of b.profile.assets) out.push(`- ${mdSafe(a.name)} [${a.status}]: ${mdSafe(a.description)} Basis: ${mdSafe(a.basis)}`);
+  out.push('', '## Limitations', '', 'This browser app checks explicit analyst records. It does not verify source support or infer a company architecture. Names are self-declared local workflow labels. Data is stored in this browser and shared only through explicit file export. Source coverage, omissions and factual correctness require human review.', '');
+  return out.join('\n');
+}
+
+const URL_NAMESPACE = '6ba7b811-9dad-11d1-80b4-00c04fd430c8';
+export async function uuid5(namespace, name) {
+  const ns = Uint8Array.from(namespace.replaceAll('-', '').match(/../g).map(v => parseInt(v, 16))), encoded = new TextEncoder().encode(name), all = new Uint8Array(ns.length + encoded.length);
+  all.set(ns); all.set(encoded, ns.length);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-1', all)).slice(0, 16); hash[6] = (hash[6] & 15) | 80; hash[8] = (hash[8] & 63) | 128;
+  const hex = [...hash].map(n => n.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+export async function mispPayload(bundle) {
+  const {run, baseline: b} = bundle;
+  requireThat(run.status === 'complete', 'Complete the analyst run before preparing a MISP event.');
+  requireThat(bundle.reviewed_view, 'Select the reviewed decision view before preparing a MISP event.');
+  requireThat(bundle.records.every(i => i.review_history.length), 'Review every candidate, including exclusions and deferrals, before preparing a MISP event.');
+  const retained = bundle.records.filter(i => i.effective_evaluation.decision === 'retain');
+  requireThat(retained.length > 0, 'There are no reviewed retained findings to share. Normal case exports still support an empty result.');
+  for (const i of retained) requireThat(!retentionIssues(i.candidate, i.assessment, b.profile, b.sources, b.ruleset.require_translation_fields ?? false).length, 'A retained finding does not meet the evidence and profile requirements.');
+  const eventId = await uuid5(URL_NAMESPACE, `zidane:assessment:${run.id}`), attributes = [];
+  const reviewTime = bundle.records.flatMap(i => i.review_history.map(r => r.at)).sort().at(-1), date = new Date(reviewTime);
+  requireThat(Number.isFinite(date.getTime()), 'The review timestamp is invalid.'); const stamp = String(Math.floor(date.getTime() / 1000));
+  async function attribute(key, label, value, cid = 'ZIDANE') {
+    if (value == null || value === '' || (Array.isArray(value) && !value.length)) return;
+    const rendered = text(value) ? value : JSON.stringify(value);
+    attributes.push({uuid: await uuid5(eventId, `${cid}:${key}`), category: 'Other', type: 'text', value: `[${cid}] ${label}\n${rendered}`, comment: `${cid} | ${label}`, to_ids: false, distribution: '5', timestamp: stamp, disable_correlation: true});
+  }
+  await attribute('provenance', 'Assessment provenance and limits', {fictional_company: true, run_id: run.id, baseline_id: b.id, baseline_fingerprint: b.fingerprint, profile_version: b.profile.version, rules_version: b.ruleset.version, analyst: run.analyst, questions_confirmed: b.ruleset.questions_confirmed ?? false, notice: 'Reviewed analytical findings, not evidence that this actor targets Zidane. The frozen initial summary is not included. Event date is the assessment review date; analysis remains ongoing.'});
+  for (const sid of [...new Set(retained.map(i => i.source.id))].sort()) {
+    const source = b.sources[sid]; attributes.push({uuid: await uuid5(eventId, `source:${sid}`), category: 'External analysis', type: 'link', value: source.url, comment: `Source reference ${sid}; report link, not an indicator of compromise.`, to_ids: false, distribution: '5', timestamp: stamp, disable_correlation: true});
+    await attribute(`source:${sid}`, 'Source metadata and coverage', source);
+  }
+  const labels = {required_access: 'Analyst judgment: required access', profile_asset_ids: 'Analyst judgment: supporting profile entries', connection_reason: 'Analyst judgment: connection to Zidane', zidane_pathway: 'Analyst judgment: possible Zidane pathway', targetable_function: 'Analyst judgment: targetable function', consequence: 'Analyst judgment: possible consequence', next_step: 'Analyst judgment: client action or question', defensive_requirement: 'Analyst judgment: defensive requirement', intelligence_requirement: 'Analyst judgment: intelligence requirement', assumptions: 'Analyst judgment: assumptions', unknowns: 'Analyst judgment: unknowns', relevance: 'Analyst judgment: relevance', evidence_reason: 'Analyst judgment: evidence support explanation', evidence_confidence: 'Analyst judgment: evidence confidence', relevance_confidence: 'Analyst judgment: relevance confidence', tags: 'Analyst categories', attack_ids: 'Optional analyst ATT&CK mappings'};
+  for (const i of retained) {
+    const c = i.candidate, a = i.assessment;
+    await attribute('source-location', 'Source evidence: reference and location', {source_id: c.source_id, location: c.source_location}, c.id);
+    await attribute('quote', 'Source evidence: original passage', c.quote, c.id);
+    await attribute('observation', 'Source evidence: reported observation', c.observation, c.id);
+    for (const [key, label] of Object.entries(labels)) await attribute(key, label, a[key], c.id);
+    await attribute('profile', 'Frozen supporting profile entries', b.profile.assets.filter(p => a.profile_asset_ids.includes(p.id)), c.id);
+    await attribute('decision', 'Review decision and history', {initial: i.initial_evaluation, review_history: i.review_history}, c.id);
+  }
+  return {Event: {uuid: eventId, info: `Project Zidane analytical assessment — ${b.campaign} (fictional company)`, date: date.toISOString().slice(0,10), timestamp: stamp, distribution: '0', sharing_group_id: '0', published: false, analysis: '1', threat_level_id: '4', disable_correlation: true, attribute_count: String(attributes.length), Attribute: attributes, Tag: [{name:'zidane:context="fictional-company"'},{name:'zidane:workflow="reviewed-findings"'}]}};
+}
+
+export async function validateBaseline(baseline) {
+  requireThat(object(baseline), 'Missing frozen case.'); safeId(baseline.id);
+  requireThat(present(baseline.name) && present(baseline.campaign) && Array.isArray(baseline.candidates) && object(baseline.sources), 'Invalid frozen case structure.');
+  validateProfile(baseline.profile); validateRules(baseline.ruleset); validateQuestions(baseline.ruleset.questions);
+  const seen = new Set();
+  for (const c of baseline.candidates) {
+    safeId(c.id); requireThat(!seen.has(c.id), 'Duplicate candidate in the frozen case.'); seen.add(c.id);
+    requireThat(own(baseline.sources, c.source_id), 'A candidate is missing its frozen source.');
+    for (const field of ['title','campaign','source_id','source_location','quote','observation']) requireThat(text(c[field]), `Candidate ${field} must be text.`);
+  }
+  for (const [key, s] of Object.entries(baseline.sources)) { safeId(key); requireThat(object(s) && s.id === key && present(s.title) && validUrl(s.url), 'Invalid source reference in the frozen case.'); }
+  const expected = await fingerprint({campaign: baseline.campaign, profile: baseline.profile, ruleset: baseline.ruleset, sources: baseline.sources, candidates: baseline.candidates});
+  requireThat(baseline.fingerprint === expected, 'This case does not match its input fingerprint. Import the original unmodified case export.');
+}
+function installSnapshot(repo, baseline, actor) {
+  const existing = repo.list('baseline').find(r => r.id === baseline.id);
+  if (existing) requireThat(existing.data.fingerprint === baseline.fingerprint, 'A different frozen case already uses this ID.');
+  else repo.save('baseline', baseline.id, baseline, actor, 'case.imported', 0, true);
+  for (const [kind, values] of [['profile',[baseline.profile]],['rules',[baseline.ruleset]],['source',Object.values(baseline.sources)],['candidate',baseline.candidates]]) {
+    const presentIds = new Set(repo.list(kind).map(r => r.id));
+    for (const data of values) { const id = data.id ?? data.version; if (!presentIds.has(id)) repo.save(kind, id, data, actor, `${kind}.imported`, 0, ['profile','rules'].includes(kind)); }
+  }
+}
+export async function importInterchange(repo, input, actor) {
+  requireThat(object(input), 'Choose a JSON case or analysis export.');
+  requireThat(['zidane.case.v1','zidane.run.v1'].includes(input.schema), 'This is not a Zidane case or analysis JSON export.');
+  await validateBaseline(input.baseline);
+  if (input.schema === 'zidane.case.v1') { installSnapshot(repo, input.baseline, actor); return {case_id: input.baseline.id, run_id: null}; }
+  const run = input.run; requireThat(object(run), 'Missing analyst run.'); safeId(run.id);
+  requireThat(run.baseline_id === input.baseline.id && ['draft','complete'].includes(run.status) && present(run.name) && present(run.analyst), 'Invalid run identity or status.');
+  requireThat(object(run.assessments) && object(run.reviews) && object(run.summary), 'Invalid run assessments, reviews or summary.');
+  requireThat(Object.entries(run.summary).every(([key,value]) => /^[0-6]$/.test(key) && text(value)), 'Invalid imported summary answers.');
+  const candidateIds = new Set(input.baseline.candidates.map(c => c.id));
+  for (const [id, a] of Object.entries(run.assessments)) {
+    requireThat(candidateIds.has(id), 'An assessment is not part of the frozen case.'); validateAssessment(mergedAssessment(a));
+    const c = input.baseline.candidates.find(c => c.id === id), outcome = evaluate(c, a, input.baseline.profile, input.baseline.ruleset, input.baseline.sources);
+    requireThat(a.evaluation && equal(a.evaluation, outcome), 'An imported initial decision does not match the saved inputs and rules.');
+  }
+  for (const [id, history] of Object.entries(run.reviews)) {
+    requireThat(candidateIds.has(id) && run.assessments[id] && Array.isArray(history), 'Invalid imported review history.');
+    let previous = run.assessments[id].evaluation.decision;
+    for (const review of history) {
+      requireThat(DECISIONS.includes(review.decision) && present(review.reason) && present(review.reviewer) && identity(review.reviewer) !== identity(run.analyst) && review.previous_decision === previous && Number.isFinite(Date.parse(review.at)), 'Invalid reviewer decision or history.');
+      if (review.decision === 'retain') requireThat(!retentionIssues(input.baseline.candidates.find(c => c.id === id), run.assessments[id], input.baseline.profile, input.baseline.sources, input.baseline.ruleset.require_translation_fields ?? false).length, 'An imported review bypasses retention requirements.');
+      previous = review.decision;
+    }
+  }
+  if (run.status === 'complete') {
+    requireThat(input.baseline.candidates.every(c => run.assessments[c.id]) && input.baseline.ruleset.questions.every((_, i) => present(run.summary[String(i)])) && Number.isFinite(Date.parse(run.completed_at)), 'A completed imported run is missing assessments, summary answers or completion time.');
+    requireThat(typeof run.elapsed_minutes === 'number' && Number.isFinite(run.elapsed_minutes) && run.elapsed_minutes >= 0, 'Invalid imported completion duration.');
+  }
+  if (run.validation != null) {
+    validateMeasurements(run.validation);
+    requireThat(run.status === 'complete' && input.baseline.candidates.every(c => run.reviews[c.id]?.length) && present(run.validation.reviewer) && identity(run.validation.reviewer) !== identity(run.analyst) && Number.isFinite(Date.parse(run.validation.at)), 'Invalid imported reviewer measurements or review scope.');
+  }
+  const existing = repo.list('run').find(r => r.id === run.id);
+  requireThat(!existing || equal(existing.data, run), 'This run ID already has different saved content. Import it into another browser workspace to preserve both versions.');
+  installSnapshot(repo, input.baseline, actor);
+  if (!existing) {
+    repo.save('run', run.id, run, actor, 'run.imported');
+    repo.state.imports.push({imported_at: now(), run_id: run.id, original_audit: clone(input.audit ?? []), original_imports: clone(input.imported_audit ?? [])});
+  }
+  return {case_id: input.baseline.id, run_id: run.id};
+}
+export function caseInterchange(baseline) { return {schema: 'zidane.case.v1', generated_at: now(), baseline: clone(baseline), notice: 'Neutral frozen inputs only. No analyst decisions are included.'}; }
+export async function validateWorkspace(state) {
+  requireThat(object(state) && state.schema === 'zidane.frontend.workspace.v1' && object(state.collections) && Array.isArray(state.audit) && Array.isArray(state.imports), 'Choose a complete Zidane browser-workspace backup.');
+  canonical(state); safeId(state.id);
+  for (const kind of KINDS) {
+    requireThat(object(state.collections[kind]), `Missing ${kind} records.`);
+    for (const [id, record] of Object.entries(state.collections[kind])) { safeId(id); requireThat(record.id === id && Number.isInteger(record.revision) && record.revision > 0 && object(record.data), 'Invalid workspace record.'); }
+  }
+  const repo = new Repository(state);
+  for (const r of repo.list('profile')) validateProfile(r.data);
+  for (const r of repo.list('rules')) { validateRules(r.data); validateQuestions(r.data.questions); }
+  for (const r of repo.list('source')) {
+    const s=r.data;requireThat(s.id===r.id && present(s.title) && present(s.publisher) && validUrl(s.url) && text(s.coverage_notes) && ['not reviewed','partial','complete'].includes(s.coverage), 'Invalid source record in the backup.');
+  }
+  for (const r of repo.list('candidate')) {
+    const c=r.data;requireThat(c.id===r.id && present(c.title) && present(c.campaign) && text(c.source_id) && own(state.collections.source,c.source_id), 'Invalid candidate source reference in the backup.');
+    for(const field of ['source_location','quote','observation'])requireThat(text(c[field]), 'Invalid evidence text in the backup.');
+  }
+  for (const r of repo.list('baseline')) await validateBaseline(r.data);
+  // Reuse interchange checks in an isolated temporary workspace; never trust saved
+  // decisions or silently mutate the existing browser workspace during validation.
+  const scratch = new Repository(emptyWorkspace());
+  for (const r of repo.list('run')) await importInterchange(scratch, {schema:'zidane.run.v1', run:r.data, baseline:repo.get('baseline',r.data.baseline_id).data, audit:[]}, 'Backup validation');
+  return true;
+}

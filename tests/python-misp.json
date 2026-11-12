@@ -1,0 +1,289 @@
+{
+  "Event": {
+    "uuid": "2bb109a2-1b6f-588d-883c-414c66ba17e0",
+    "info": "Project Zidane analytical assessment — Synthetic training only (fictional company)",
+    "date": "2026-11-12",
+    "timestamp": "1794441823",
+    "distribution": "0",
+    "sharing_group_id": "0",
+    "published": false,
+    "analysis": "1",
+    "threat_level_id": "4",
+    "disable_correlation": true,
+    "attribute_count": "24",
+    "Attribute": [
+      {
+        "uuid": "cbddd8e3-60b1-53ae-8ecc-75690aa53e6d",
+        "category": "Other",
+        "type": "text",
+        "value": "[ZIDANE] Assessment provenance and limits\n{\"analyst\": \"Training analyst\", \"baseline_fingerprint\": \"442d9eec2767f6223aae24b6b861b8d3400e4eb5e9ba3567b59bedd0c90fb126\", \"baseline_id\": \"case-bfcb74fe255c\", \"fictional_company\": true, \"notice\": \"Reviewed analytical findings, not evidence that this actor targets Zidane. The initial campaign summary is not part of this MISP export. Event analysis remains ongoing; event date is the assessment review date, not the campaign occurrence date.\", \"profile_version\": \"training-1.0\", \"questions_confirmed\": false, \"rules_version\": \"training-1.0\", \"run_id\": \"run-41b0fe989f1b\"}",
+        "comment": "ZIDANE | Assessment provenance and limits",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "d78a1ba9-738e-5adb-9a0a-a85350f13134",
+        "category": "External analysis",
+        "type": "link",
+        "value": "https://example.invalid/synthetic-training-only",
+        "comment": "Source reference synthetic-source; report link, not an indicator of compromise.",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "4a04ca2f-78df-5d2a-ad25-226f9b44a632",
+        "category": "Other",
+        "type": "text",
+        "value": "[ZIDANE] Source metadata and coverage\n{\"coverage\": \"complete\", \"coverage_notes\": \"Complete coverage of this invented three-sentence fixture only. No external campaign evidence.\", \"id\": \"synthetic-source\", \"published\": \"Synthetic; no publication\", \"publisher\": \"Synthetic fixture\", \"synthetic\": true, \"title\": \"Invented training incident\", \"url\": \"https://example.invalid/synthetic-training-only\"}",
+        "comment": "ZIDANE | Source metadata and coverage",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "6c403f32-ef0b-514e-ab74-bfe5808c86e6",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Source evidence: reference and location\n{\"location\": \"Invented fixture, sentence 1\", \"source_id\": \"synthetic-source\"}",
+        "comment": "TRAIN-01 | Source evidence: reference and location",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "4dadee03-9721-5e6c-ab2a-5fe20b2f6272",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Source evidence: original passage\nA compromised service account was used to access the fictional project archive.",
+        "comment": "TRAIN-01 | Source evidence: original passage",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "530e1279-b095-578b-8b03-9f32f33802ea",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Source evidence: reported observation\nA compromised service account was used to access the fictional project archive.",
+        "comment": "TRAIN-01 | Source evidence: reported observation",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "2a0890ac-9a29-5dff-a373-bdbd9996bbbd",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: required access\nPossession of the synthetic service account and access to the training archive service.",
+        "comment": "TRAIN-01 | Analyst judgment: required access",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "2a9a02c7-5692-5f1a-8fd3-3a7a7eb41095",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: supporting profile entries\n[\"training-archive\"]",
+        "comment": "TRAIN-01 | Analyst judgment: supporting profile entries",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "94317643-53fa-516a-9655-c306acaf71a4",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: connection to Zidane\nThe synthetic profile explicitly includes an archive service and service accounts.",
+        "comment": "TRAIN-01 | Analyst judgment: connection to Zidane",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "4b8549ff-d975-596e-a2c1-cdd284efc2a4",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: possible Zidane pathway\nIn this invented exercise, a compromised archive account could access the project archive.",
+        "comment": "TRAIN-01 | Analyst judgment: possible Zidane pathway",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "08b1b266-436a-5314-bdda-3a00210a477e",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: targetable function\nAccess to the synthetic engineering project archive.",
+        "comment": "TRAIN-01 | Analyst judgment: targetable function",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "3a5acb7e-124a-58b6-9883-922355f48990",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: possible consequence\nPossible loss of confidentiality of the synthetic design records.",
+        "comment": "TRAIN-01 | Analyst judgment: possible consequence",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "18de9aff-6c90-5f69-86ab-4ca50f943b4e",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: client action or question\nReview the fictional archive account permissions and access logs in the exercise.",
+        "comment": "TRAIN-01 | Analyst judgment: client action or question",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "f623c942-4289-5596-b6bc-f62eaa28518e",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: defensive requirement\nRestrict archive service-account privileges and retain access logs in this invented exercise.",
+        "comment": "TRAIN-01 | Analyst judgment: defensive requirement",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "4e877286-1aeb-597c-a053-bb0bd634d4ad",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: intelligence requirement\nConfirm which synthetic identities can reach the archive and cross its access boundary.",
+        "comment": "TRAIN-01 | Analyst judgment: intelligence requirement",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "d4c375c3-3d18-512c-8915-710d341e66e4",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: assumptions\nThis is an invented training scenario and is not a finding about Project Zidane.",
+        "comment": "TRAIN-01 | Analyst judgment: assumptions",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "8ef1d3ca-b1ad-551d-8d34-0a7895b234bc",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: unknowns\nNo essential uncertainty within the synthetic fixture. Actual Zidane architecture remains unknown.",
+        "comment": "TRAIN-01 | Analyst judgment: unknowns",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "861da840-ef4d-5233-99d2-6fd726d2464b",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: relevance\nstrongly analogous",
+        "comment": "TRAIN-01 | Analyst judgment: relevance",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "071121c5-9060-573f-a8d1-4b73f22ec6b3",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: evidence support explanation\nThe invented training passage explicitly describes archive access using a service account.",
+        "comment": "TRAIN-01 | Analyst judgment: evidence support explanation",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "ad067541-95fd-5a25-aba0-dce6e12eb1bb",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: evidence confidence\n{\"level\": \"high\", \"reason\": \"The invented fixture states the reported behavior explicitly.\"}",
+        "comment": "TRAIN-01 | Analyst judgment: evidence confidence",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "b2c5d0d3-dccd-56c9-9a71-e1d1f9c7c1e5",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst judgment: relevance confidence\n{\"level\": \"medium\", \"reason\": \"The equivalent service exists only in the synthetic profile.\"}",
+        "comment": "TRAIN-01 | Analyst judgment: relevance confidence",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "7ccf1d73-9eac-5676-be02-21141554d61f",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Analyst categories\n[\"synthetic training\"]",
+        "comment": "TRAIN-01 | Analyst categories",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "ac27687d-cfc6-5877-9156-8fe57e78fffa",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Frozen supporting profile entries\n[{\"basis\": \"Synthetic test fixture written for demonstrating the application, not sponsor materials.\", \"category\": \"asset\", \"description\": \"The invented exercise includes an archive service and service accounts.\", \"id\": \"training-archive\", \"name\": \"Synthetic project archive\", \"status\": \"confirmed\"}]",
+        "comment": "TRAIN-01 | Frozen supporting profile entries",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      },
+      {
+        "uuid": "c8b0e7b0-7424-5ead-9575-63316c20076c",
+        "category": "Other",
+        "type": "text",
+        "value": "[TRAIN-01] Review decision and history\n{\"initial\": {\"context_only\": false, \"decision\": \"retain\", \"matched_rule\": \"R3\", \"profile_version\": \"training-1.0\", \"reason\": \"The evidence, stated access, documented profile connection, consequence and useful next step satisfy the retention requirements.\", \"retention_issues\": [], \"rules_version\": \"training-1.0\"}, \"review_history\": [{\"at\": \"2026-11-12T00:03:43.759103+00:00\", \"decision\": \"retain\", \"id\": \"review-bd9bc88a4e28\", \"previous_decision\": \"retain\", \"reason\": \"Synthetic interoperability fixture, not campaign validation.\", \"reviewer\": \"Fixture reviewer\"}]}",
+        "comment": "TRAIN-01 | Review decision and history",
+        "to_ids": false,
+        "distribution": "5",
+        "timestamp": "1794441823",
+        "disable_correlation": true
+      }
+    ],
+    "Tag": [
+      {
+        "name": "zidane:context=\"fictional-company\""
+      },
+      {
+        "name": "zidane:workflow=\"reviewed-findings\""
+      }
+    ]
+  }
+}

@@ -1,0 +1,186 @@
+{
+  "baseline": {
+    "campaign": "Synthetic training only",
+    "candidates": [
+      {
+        "campaign": "Synthetic training only",
+        "id": "TRAIN-01",
+        "observation": "A compromised service account was used to access the fictional project archive.",
+        "preparer_notes": "Synthetic example only; not reporting on an actual actor or organization.",
+        "quote": "A compromised service account was used to access the fictional project archive.",
+        "source_id": "synthetic-source",
+        "source_location": "Invented fixture, sentence 1",
+        "title": "Synthetic archive account access"
+      },
+      {
+        "campaign": "Synthetic training only",
+        "id": "TRAIN-02",
+        "observation": "The invented incident description does not identify an OT access path.",
+        "preparer_notes": "Synthetic example only; not reporting on an actual actor or organization.",
+        "quote": "The invented incident description does not identify an OT access path.",
+        "source_id": "synthetic-source",
+        "source_location": "Invented fixture, sentence 2",
+        "title": "Synthetic OT pathway not established"
+      },
+      {
+        "campaign": "Synthetic training only",
+        "id": "TRAIN-03",
+        "observation": "The fictional vendor was founded in an unspecified year.",
+        "preparer_notes": "Synthetic example only; not reporting on an actual actor or organization.",
+        "quote": "The fictional vendor was founded in an unspecified year.",
+        "source_id": "synthetic-source",
+        "source_location": "Invented fixture, sentence 3",
+        "title": "Synthetic historical background"
+      }
+    ],
+    "created_at": "2026-11-11T23:53:17.325345+00:00",
+    "created_by": "Training preparer",
+    "fingerprint": "442d9eec2767f6223aae24b6b861b8d3400e4eb5e9ba3567b59bedd0c90fb126",
+    "id": "case-b72c5dc555ad",
+    "name": "Synthetic three-decision exercise",
+    "profile": {
+      "assets": [
+        {
+          "basis": "Synthetic test fixture written for demonstrating the application, not sponsor materials.",
+          "category": "asset",
+          "description": "The invented exercise includes an archive service and service accounts.",
+          "id": "training-archive",
+          "name": "Synthetic project archive",
+          "status": "confirmed"
+        },
+        {
+          "basis": "Intentionally unresolved training condition.",
+          "category": "asset",
+          "description": "An OT access path has not been established even inside this exercise.",
+          "id": "training-ot",
+          "name": "Synthetic OT architecture",
+          "status": "assumption"
+        }
+      ],
+      "name": "Synthetic training profile",
+      "notes": "INVENTED TRAINING FIXTURE. These confirmed entries apply only inside this exercise and do not confirm the actual Zidane profile.",
+      "version": "training-1.0"
+    },
+    "ruleset": {
+      "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text.",
+      "questions": [
+        "What happened in the reported campaign?",
+        "What behavior did the adversary carry out?",
+        "What access and dependencies did the behavior require?",
+        "Why could this matter to Zidane, given the documented profile?",
+        "What should Zidane do or ask next?",
+        "What assumptions and essential unknowns remain?",
+        "What evidence supports the assessment and how confident are we?"
+      ],
+      "questions_confirmed": false,
+      "require_translation_fields": true,
+      "rules": [
+        {
+          "all": [
+            {
+              "field": "evidence_confidence.level",
+              "op": "equals",
+              "value": "low"
+            }
+          ],
+          "decision": "defer",
+          "enabled": true,
+          "id": "R1",
+          "name": "Low evidence confidence",
+          "reason": "Evidence confidence is low. Resolve the stated source uncertainty before retaining."
+        },
+        {
+          "all": [
+            {
+              "field": "relevance_confidence.level",
+              "op": "equals",
+              "value": "low"
+            }
+          ],
+          "decision": "defer",
+          "enabled": true,
+          "id": "R2",
+          "name": "Low relevance confidence",
+          "reason": "The Zidane connection has low confidence. Resolve the stated relevance uncertainty."
+        },
+        {
+          "all": [
+            {
+              "field": "relevance",
+              "op": "in",
+              "value": [
+                "directly relevant",
+                "strongly analogous"
+              ]
+            }
+          ],
+          "decision": "retain",
+          "enabled": true,
+          "id": "R3",
+          "name": "Supported and relevant",
+          "reason": "The evidence, stated access, documented profile connection, consequence and useful next step satisfy the retention requirements."
+        },
+        {
+          "all": [
+            {
+              "field": "relevance",
+              "op": "equals",
+              "value": "generally instructive"
+            }
+          ],
+          "decision": "defer",
+          "enabled": true,
+          "id": "R4",
+          "name": "General lessons need a client connection",
+          "reason": "A general lesson needs a stronger explanation of its relevance to Zidane. Review or revise the assessment."
+        }
+      ],
+      "version": "training-1.0"
+    },
+    "sources": {
+      "synthetic-source": {
+        "coverage": "complete",
+        "coverage_notes": "Complete coverage of this invented three-sentence fixture only. No external campaign evidence.",
+        "id": "synthetic-source",
+        "published": "Synthetic; no publication",
+        "publisher": "Synthetic fixture",
+        "synthetic": true,
+        "title": "Invented training incident",
+        "url": "https://example.invalid/synthetic-training-only"
+      }
+    }
+  },
+  "assessment": {
+    "evidence_status": "supports",
+    "evidence_reason": "The invented training passage explicitly describes archive access using a service account.",
+    "required_access": "Possession of the synthetic service account and access to the training archive service.",
+    "profile_asset_ids": [
+      "training-archive"
+    ],
+    "connection_status": "analogous",
+    "connection_reason": "The synthetic profile explicitly includes an archive service and service accounts.",
+    "zidane_pathway": "In this invented exercise, a compromised archive account could access the project archive.",
+    "consequence": "Possible loss of confidentiality of the synthetic design records.",
+    "next_step": "Review the fictional archive account permissions and access logs in the exercise.",
+    "targetable_function": "Access to the synthetic engineering project archive.",
+    "defensive_requirement": "Restrict archive service-account privileges and retain access logs in this invented exercise.",
+    "intelligence_requirement": "Confirm which synthetic identities can reach the archive and cross its access boundary.",
+    "assumptions": "This is an invented training scenario and is not a finding about Project Zidane.",
+    "unknowns": "No essential uncertainty within the synthetic fixture. Actual Zidane architecture remains unknown.",
+    "essential_unknowns": false,
+    "relevance": "strongly analogous",
+    "evidence_confidence": {
+      "level": "high",
+      "reason": "The invented fixture states the reported behavior explicitly."
+    },
+    "relevance_confidence": {
+      "level": "medium",
+      "reason": "The equivalent service exists only in the synthetic profile."
+    },
+    "tags": [
+      "synthetic training"
+    ],
+    "attack_ids": [],
+    "notes": ""
+  }
+}

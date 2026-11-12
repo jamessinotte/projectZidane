@@ -1,0 +1,621 @@
+{
+  "profile": [
+    {
+      "assets": [
+        {
+          "basis": "Zidane Beta Prototype Revised, Requirement 3 and Prototype Definition, November 10 2026.",
+          "category": "function",
+          "description": "Zidane is a fictional micro-reactor company.",
+          "id": "microreactor-business",
+          "name": "Micro-reactor business",
+          "status": "confirmed"
+        },
+        {
+          "basis": "Working assumption for eliciting the company profile; not supplied in the attachment.",
+          "category": "access",
+          "description": "Account types, remote access services, administrators and MFA deployment are unknown.",
+          "id": "enterprise-identity",
+          "name": "Enterprise identity and remote accounts",
+          "status": "assumption"
+        },
+        {
+          "basis": "Working assumption; obtain an asset inventory or approved scenario description.",
+          "category": "asset",
+          "description": "Operating systems, logging coverage and business workloads have not been established.",
+          "id": "enterprise-hosts",
+          "name": "Enterprise workstations and servers",
+          "status": "assumption"
+        },
+        {
+          "basis": "Working assumption; a micro-reactor business does not by itself establish the OT architecture.",
+          "category": "asset",
+          "description": "The presence, vendor, connectivity and authorization model of any OT or SCADA systems are unknown.",
+          "id": "ot-controls",
+          "name": "Operational control systems",
+          "status": "assumption"
+        },
+        {
+          "basis": "Working assumption; confirm with the project architecture materials.",
+          "category": "dependency",
+          "description": "Use of hypervisors and any shared IT/OT administration is unknown.",
+          "id": "virtualization",
+          "name": "Virtualization management",
+          "status": "assumption"
+        },
+        {
+          "basis": "Volt Typhoon CTI Translation deck, slide 9: analytical interface category, not an established architecture fact.",
+          "category": "interface",
+          "description": "External support paths, maintenance identities and suppliers require confirmation.",
+          "id": "remote-support",
+          "name": "Remote support and maintenance",
+          "status": "assumption"
+        },
+        {
+          "basis": "Volt Typhoon CTI Translation deck, slides 8 and 9: public inspiration and analytical categories only.",
+          "category": "interface",
+          "description": "External communications, reachable appliances and trust boundaries are not documented.",
+          "id": "comms-edge",
+          "name": "Communications and edge interfaces",
+          "status": "assumption"
+        },
+        {
+          "basis": "Volt Typhoon CTI Translation deck, slides 9 and 11. No reactor-specific consequence has been established.",
+          "category": "function",
+          "description": "The mission, supported power functions and consequences of losing them need project-specific evidence.",
+          "id": "mission-power",
+          "name": "Mission power dependencies",
+          "status": "assumption"
+        },
+        {
+          "basis": "Microreactor AI Cybersecurity deck, slides 3 through 9: possible uses and hypothetical scenarios, not deployed Zidane systems.",
+          "category": "function",
+          "description": "Whether any AI model supports monitoring, maintenance or operational decisions remains unknown.",
+          "id": "ai-assurance",
+          "name": "AI monitoring and decision support",
+          "status": "assumption"
+        }
+      ],
+      "name": "Project Zidane",
+      "notes": "Only the fictional micro-reactor business is established by the attached prototype. Replace working assumptions with project evidence before treating them as confirmed. A confirmed business function does not confirm a technical access path.",
+      "version": "1.1"
+    }
+  ],
+  "rules": [
+    {
+      "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text.",
+      "questions": [
+        "What happened in the reported campaign?",
+        "What behavior did the adversary carry out?",
+        "What access and dependencies did the behavior require?",
+        "Why could this matter to Zidane, given the documented profile?",
+        "What should Zidane do or ask next?",
+        "What assumptions and essential unknowns remain?",
+        "What evidence supports the assessment and how confident are we?"
+      ],
+      "questions_confirmed": false,
+      "require_translation_fields": true,
+      "rules": [
+        {
+          "all": [
+            {
+              "field": "evidence_confidence.level",
+              "op": "equals",
+              "value": "low"
+            }
+          ],
+          "decision": "defer",
+          "enabled": true,
+          "id": "R1",
+          "name": "Low evidence confidence",
+          "reason": "Evidence confidence is low. Resolve the stated source uncertainty before retaining."
+        },
+        {
+          "all": [
+            {
+              "field": "relevance_confidence.level",
+              "op": "equals",
+              "value": "low"
+            }
+          ],
+          "decision": "defer",
+          "enabled": true,
+          "id": "R2",
+          "name": "Low relevance confidence",
+          "reason": "The Zidane connection has low confidence. Resolve the stated relevance uncertainty."
+        },
+        {
+          "all": [
+            {
+              "field": "relevance",
+              "op": "in",
+              "value": [
+                "directly relevant",
+                "strongly analogous"
+              ]
+            }
+          ],
+          "decision": "retain",
+          "enabled": true,
+          "id": "R3",
+          "name": "Supported and relevant",
+          "reason": "The evidence, stated access, documented profile connection, consequence and useful next step satisfy the retention requirements."
+        },
+        {
+          "all": [
+            {
+              "field": "relevance",
+              "op": "equals",
+              "value": "generally instructive"
+            }
+          ],
+          "decision": "defer",
+          "enabled": true,
+          "id": "R4",
+          "name": "General lessons need a client connection",
+          "reason": "A general lesson needs a stronger explanation of its relevance to Zidane. Review or revise the assessment."
+        }
+      ],
+      "version": "1.1"
+    }
+  ],
+  "source": [
+    {
+      "coverage": "partial",
+      "coverage_notes": "Starter selection: one Incident Summary passage and one Initial Compromise passage. Selected excerpts are not an exhaustive evidence set. Sponsor Box evidence has not been imported.",
+      "id": "mandiant-sandworm-2023",
+      "published": "2023-11-09",
+      "publisher": "Mandiant / Google Cloud",
+      "synthetic": false,
+      "title": "Sandworm Disrupts Power in Ukraine Using a Novel Attack Against Operational Technology",
+      "url": "https://cloud.google.com/blog/topics/threat-intelligence/sandworm-disrupts-power-ukraine-operational-technology/"
+    },
+    {
+      "coverage": "partial",
+      "coverage_notes": "Starter selection: brief Persistence and Defense Evasion passages only. This is not a complete review of AA24-038A. Sponsor Box evidence has not been imported.",
+      "id": "cisa-aa24-038a",
+      "published": "2024-02-07",
+      "publisher": "CISA, NSA, FBI and partner agencies",
+      "synthetic": false,
+      "title": "PRC State-Sponsored Actors Compromise and Maintain Persistent Access to U.S. Critical Infrastructure",
+      "url": "https://www.cisa.gov/sites/default/files/2024-03/aa24-038a_csa_prc_state_sponsored_actors_compromise_us_critical_infrastructure_3.pdf"
+    }
+  ],
+  "candidate": [
+    {
+      "campaign": "Sandworm",
+      "id": "SW-02",
+      "observation": "The report does not identify the initial intrusion method. Later observed access should not be presented as a proven initial access vector.",
+      "preparer_notes": "Preserve this limitation when explaining access requirements.",
+      "quote": "it is unknown how Sandworm gained initial access to the victim.",
+      "source_id": "mandiant-sandworm-2023",
+      "source_location": "Technical Analysis > Initial Compromise and Maintaining Presence, opening sentence",
+      "title": "Initial intrusion vector remains unknown"
+    },
+    {
+      "campaign": "Sandworm",
+      "id": "SW-01",
+      "observation": "Mandiant describes a path through a hypervisor hosting the victim's SCADA management instance. The source does not establish Zidane's virtualization architecture.",
+      "preparer_notes": "Keep the victim's architecture separate from any proposed Zidane analogy.",
+      "quote": "Sandworm gained access to the OT environment through a hypervisor",
+      "source_id": "mandiant-sandworm-2023",
+      "source_location": "Incident Summary, first paragraph",
+      "title": "OT access through a management hypervisor"
+    },
+    {
+      "campaign": "Volt Typhoon",
+      "id": "VT-02",
+      "observation": "The source describes living-off-the-land activity that may resemble routine system and network behavior at the reported victims.",
+      "preparer_notes": "Only a short excerpt is included. Review the source's surrounding context before judging evidence support.",
+      "quote": "Their actors primarily use LOTL for defense evasion",
+      "source_id": "cisa-aa24-038a",
+      "source_location": "Technical Details > Defense Evasion, first paragraph",
+      "title": "Use of native tools for defense evasion"
+    },
+    {
+      "campaign": "Volt Typhoon",
+      "id": "VT-01",
+      "observation": "The advisory describes valid credentials as a primary persistence mechanism. This is an observation about the reported victims, not Zidane.",
+      "preparer_notes": "Assess account and access dependencies against the approved Zidane profile. No relevance decision has been supplied.",
+      "quote": "Volt Typhoon primarily relies on valid credentials for persistence",
+      "source_id": "cisa-aa24-038a",
+      "source_location": "Technical Details > Persistence, first sentence (the source also gives an optional T1078 mapping)",
+      "title": "Persistence using valid credentials"
+    }
+  ],
+  "baseline": [
+    {
+      "campaign": "Sandworm",
+      "candidates": [
+        {
+          "campaign": "Sandworm",
+          "id": "SW-01",
+          "observation": "Mandiant describes a path through a hypervisor hosting the victim's SCADA management instance. The source does not establish Zidane's virtualization architecture.",
+          "preparer_notes": "Keep the victim's architecture separate from any proposed Zidane analogy.",
+          "quote": "Sandworm gained access to the OT environment through a hypervisor",
+          "source_id": "mandiant-sandworm-2023",
+          "source_location": "Incident Summary, first paragraph",
+          "title": "OT access through a management hypervisor"
+        },
+        {
+          "campaign": "Sandworm",
+          "id": "SW-02",
+          "observation": "The report does not identify the initial intrusion method. Later observed access should not be presented as a proven initial access vector.",
+          "preparer_notes": "Preserve this limitation when explaining access requirements.",
+          "quote": "it is unknown how Sandworm gained initial access to the victim.",
+          "source_id": "mandiant-sandworm-2023",
+          "source_location": "Technical Analysis > Initial Compromise and Maintaining Presence, opening sentence",
+          "title": "Initial intrusion vector remains unknown"
+        }
+      ],
+      "created_at": "2026-11-11T23:53:17.319715+00:00",
+      "created_by": "Setup",
+      "fingerprint": "edde5e25700b810b93f1927e5191669f5ca1adea15db81fcbc5a33cf8f646dfa",
+      "id": "starter-sandworm-2",
+      "name": "Sandworm starter case",
+      "profile": {
+        "assets": [
+          {
+            "basis": "Zidane Beta Prototype Revised, Requirement 3 and Prototype Definition, November 10 2026.",
+            "category": "function",
+            "description": "Zidane is a fictional micro-reactor company.",
+            "id": "microreactor-business",
+            "name": "Micro-reactor business",
+            "status": "confirmed"
+          },
+          {
+            "basis": "Working assumption for eliciting the company profile; not supplied in the attachment.",
+            "category": "access",
+            "description": "Account types, remote access services, administrators and MFA deployment are unknown.",
+            "id": "enterprise-identity",
+            "name": "Enterprise identity and remote accounts",
+            "status": "assumption"
+          },
+          {
+            "basis": "Working assumption; obtain an asset inventory or approved scenario description.",
+            "category": "asset",
+            "description": "Operating systems, logging coverage and business workloads have not been established.",
+            "id": "enterprise-hosts",
+            "name": "Enterprise workstations and servers",
+            "status": "assumption"
+          },
+          {
+            "basis": "Working assumption; a micro-reactor business does not by itself establish the OT architecture.",
+            "category": "asset",
+            "description": "The presence, vendor, connectivity and authorization model of any OT or SCADA systems are unknown.",
+            "id": "ot-controls",
+            "name": "Operational control systems",
+            "status": "assumption"
+          },
+          {
+            "basis": "Working assumption; confirm with the project architecture materials.",
+            "category": "dependency",
+            "description": "Use of hypervisors and any shared IT/OT administration is unknown.",
+            "id": "virtualization",
+            "name": "Virtualization management",
+            "status": "assumption"
+          },
+          {
+            "basis": "Volt Typhoon CTI Translation deck, slide 9: analytical interface category, not an established architecture fact.",
+            "category": "interface",
+            "description": "External support paths, maintenance identities and suppliers require confirmation.",
+            "id": "remote-support",
+            "name": "Remote support and maintenance",
+            "status": "assumption"
+          },
+          {
+            "basis": "Volt Typhoon CTI Translation deck, slides 8 and 9: public inspiration and analytical categories only.",
+            "category": "interface",
+            "description": "External communications, reachable appliances and trust boundaries are not documented.",
+            "id": "comms-edge",
+            "name": "Communications and edge interfaces",
+            "status": "assumption"
+          },
+          {
+            "basis": "Volt Typhoon CTI Translation deck, slides 9 and 11. No reactor-specific consequence has been established.",
+            "category": "function",
+            "description": "The mission, supported power functions and consequences of losing them need project-specific evidence.",
+            "id": "mission-power",
+            "name": "Mission power dependencies",
+            "status": "assumption"
+          },
+          {
+            "basis": "Microreactor AI Cybersecurity deck, slides 3 through 9: possible uses and hypothetical scenarios, not deployed Zidane systems.",
+            "category": "function",
+            "description": "Whether any AI model supports monitoring, maintenance or operational decisions remains unknown.",
+            "id": "ai-assurance",
+            "name": "AI monitoring and decision support",
+            "status": "assumption"
+          }
+        ],
+        "name": "Project Zidane",
+        "notes": "Only the fictional micro-reactor business is established by the attached prototype. Replace working assumptions with project evidence before treating them as confirmed. A confirmed business function does not confirm a technical access path.",
+        "version": "1.1"
+      },
+      "ruleset": {
+        "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text.",
+        "questions": [
+          "What happened in the reported campaign?",
+          "What behavior did the adversary carry out?",
+          "What access and dependencies did the behavior require?",
+          "Why could this matter to Zidane, given the documented profile?",
+          "What should Zidane do or ask next?",
+          "What assumptions and essential unknowns remain?",
+          "What evidence supports the assessment and how confident are we?"
+        ],
+        "questions_confirmed": false,
+        "require_translation_fields": true,
+        "rules": [
+          {
+            "all": [
+              {
+                "field": "evidence_confidence.level",
+                "op": "equals",
+                "value": "low"
+              }
+            ],
+            "decision": "defer",
+            "enabled": true,
+            "id": "R1",
+            "name": "Low evidence confidence",
+            "reason": "Evidence confidence is low. Resolve the stated source uncertainty before retaining."
+          },
+          {
+            "all": [
+              {
+                "field": "relevance_confidence.level",
+                "op": "equals",
+                "value": "low"
+              }
+            ],
+            "decision": "defer",
+            "enabled": true,
+            "id": "R2",
+            "name": "Low relevance confidence",
+            "reason": "The Zidane connection has low confidence. Resolve the stated relevance uncertainty."
+          },
+          {
+            "all": [
+              {
+                "field": "relevance",
+                "op": "in",
+                "value": [
+                  "directly relevant",
+                  "strongly analogous"
+                ]
+              }
+            ],
+            "decision": "retain",
+            "enabled": true,
+            "id": "R3",
+            "name": "Supported and relevant",
+            "reason": "The evidence, stated access, documented profile connection, consequence and useful next step satisfy the retention requirements."
+          },
+          {
+            "all": [
+              {
+                "field": "relevance",
+                "op": "equals",
+                "value": "generally instructive"
+              }
+            ],
+            "decision": "defer",
+            "enabled": true,
+            "id": "R4",
+            "name": "General lessons need a client connection",
+            "reason": "A general lesson needs a stronger explanation of its relevance to Zidane. Review or revise the assessment."
+          }
+        ],
+        "version": "1.1"
+      },
+      "sources": {
+        "mandiant-sandworm-2023": {
+          "coverage": "partial",
+          "coverage_notes": "Starter selection: one Incident Summary passage and one Initial Compromise passage. Selected excerpts are not an exhaustive evidence set. Sponsor Box evidence has not been imported.",
+          "id": "mandiant-sandworm-2023",
+          "published": "2023-11-09",
+          "publisher": "Mandiant / Google Cloud",
+          "synthetic": false,
+          "title": "Sandworm Disrupts Power in Ukraine Using a Novel Attack Against Operational Technology",
+          "url": "https://cloud.google.com/blog/topics/threat-intelligence/sandworm-disrupts-power-ukraine-operational-technology/"
+        }
+      }
+    },
+    {
+      "campaign": "Volt Typhoon",
+      "candidates": [
+        {
+          "campaign": "Volt Typhoon",
+          "id": "VT-01",
+          "observation": "The advisory describes valid credentials as a primary persistence mechanism. This is an observation about the reported victims, not Zidane.",
+          "preparer_notes": "Assess account and access dependencies against the approved Zidane profile. No relevance decision has been supplied.",
+          "quote": "Volt Typhoon primarily relies on valid credentials for persistence",
+          "source_id": "cisa-aa24-038a",
+          "source_location": "Technical Details > Persistence, first sentence (the source also gives an optional T1078 mapping)",
+          "title": "Persistence using valid credentials"
+        },
+        {
+          "campaign": "Volt Typhoon",
+          "id": "VT-02",
+          "observation": "The source describes living-off-the-land activity that may resemble routine system and network behavior at the reported victims.",
+          "preparer_notes": "Only a short excerpt is included. Review the source's surrounding context before judging evidence support.",
+          "quote": "Their actors primarily use LOTL for defense evasion",
+          "source_id": "cisa-aa24-038a",
+          "source_location": "Technical Details > Defense Evasion, first paragraph",
+          "title": "Use of native tools for defense evasion"
+        }
+      ],
+      "created_at": "2026-11-11T23:53:17.318386+00:00",
+      "created_by": "Setup",
+      "fingerprint": "8c697ac5b174ca8dbbd40cb6a4aba7d4a14776241313bb23a488d1ca96059e62",
+      "id": "starter-volt-2",
+      "name": "Volt Typhoon starter case",
+      "profile": {
+        "assets": [
+          {
+            "basis": "Zidane Beta Prototype Revised, Requirement 3 and Prototype Definition, November 10 2026.",
+            "category": "function",
+            "description": "Zidane is a fictional micro-reactor company.",
+            "id": "microreactor-business",
+            "name": "Micro-reactor business",
+            "status": "confirmed"
+          },
+          {
+            "basis": "Working assumption for eliciting the company profile; not supplied in the attachment.",
+            "category": "access",
+            "description": "Account types, remote access services, administrators and MFA deployment are unknown.",
+            "id": "enterprise-identity",
+            "name": "Enterprise identity and remote accounts",
+            "status": "assumption"
+          },
+          {
+            "basis": "Working assumption; obtain an asset inventory or approved scenario description.",
+            "category": "asset",
+            "description": "Operating systems, logging coverage and business workloads have not been established.",
+            "id": "enterprise-hosts",
+            "name": "Enterprise workstations and servers",
+            "status": "assumption"
+          },
+          {
+            "basis": "Working assumption; a micro-reactor business does not by itself establish the OT architecture.",
+            "category": "asset",
+            "description": "The presence, vendor, connectivity and authorization model of any OT or SCADA systems are unknown.",
+            "id": "ot-controls",
+            "name": "Operational control systems",
+            "status": "assumption"
+          },
+          {
+            "basis": "Working assumption; confirm with the project architecture materials.",
+            "category": "dependency",
+            "description": "Use of hypervisors and any shared IT/OT administration is unknown.",
+            "id": "virtualization",
+            "name": "Virtualization management",
+            "status": "assumption"
+          },
+          {
+            "basis": "Volt Typhoon CTI Translation deck, slide 9: analytical interface category, not an established architecture fact.",
+            "category": "interface",
+            "description": "External support paths, maintenance identities and suppliers require confirmation.",
+            "id": "remote-support",
+            "name": "Remote support and maintenance",
+            "status": "assumption"
+          },
+          {
+            "basis": "Volt Typhoon CTI Translation deck, slides 8 and 9: public inspiration and analytical categories only.",
+            "category": "interface",
+            "description": "External communications, reachable appliances and trust boundaries are not documented.",
+            "id": "comms-edge",
+            "name": "Communications and edge interfaces",
+            "status": "assumption"
+          },
+          {
+            "basis": "Volt Typhoon CTI Translation deck, slides 9 and 11. No reactor-specific consequence has been established.",
+            "category": "function",
+            "description": "The mission, supported power functions and consequences of losing them need project-specific evidence.",
+            "id": "mission-power",
+            "name": "Mission power dependencies",
+            "status": "assumption"
+          },
+          {
+            "basis": "Microreactor AI Cybersecurity deck, slides 3 through 9: possible uses and hypothetical scenarios, not deployed Zidane systems.",
+            "category": "function",
+            "description": "Whether any AI model supports monitoring, maintenance or operational decisions remains unknown.",
+            "id": "ai-assurance",
+            "name": "AI monitoring and decision support",
+            "status": "assumption"
+          }
+        ],
+        "name": "Project Zidane",
+        "notes": "Only the fictional micro-reactor business is established by the attached prototype. Replace working assumptions with project evidence before treating them as confirmed. A confirmed business function does not confirm a technical access path.",
+        "version": "1.1"
+      },
+      "ruleset": {
+        "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text.",
+        "questions": [
+          "What happened in the reported campaign?",
+          "What behavior did the adversary carry out?",
+          "What access and dependencies did the behavior require?",
+          "Why could this matter to Zidane, given the documented profile?",
+          "What should Zidane do or ask next?",
+          "What assumptions and essential unknowns remain?",
+          "What evidence supports the assessment and how confident are we?"
+        ],
+        "questions_confirmed": false,
+        "require_translation_fields": true,
+        "rules": [
+          {
+            "all": [
+              {
+                "field": "evidence_confidence.level",
+                "op": "equals",
+                "value": "low"
+              }
+            ],
+            "decision": "defer",
+            "enabled": true,
+            "id": "R1",
+            "name": "Low evidence confidence",
+            "reason": "Evidence confidence is low. Resolve the stated source uncertainty before retaining."
+          },
+          {
+            "all": [
+              {
+                "field": "relevance_confidence.level",
+                "op": "equals",
+                "value": "low"
+              }
+            ],
+            "decision": "defer",
+            "enabled": true,
+            "id": "R2",
+            "name": "Low relevance confidence",
+            "reason": "The Zidane connection has low confidence. Resolve the stated relevance uncertainty."
+          },
+          {
+            "all": [
+              {
+                "field": "relevance",
+                "op": "in",
+                "value": [
+                  "directly relevant",
+                  "strongly analogous"
+                ]
+              }
+            ],
+            "decision": "retain",
+            "enabled": true,
+            "id": "R3",
+            "name": "Supported and relevant",
+            "reason": "The evidence, stated access, documented profile connection, consequence and useful next step satisfy the retention requirements."
+          },
+          {
+            "all": [
+              {
+                "field": "relevance",
+                "op": "equals",
+                "value": "generally instructive"
+              }
+            ],
+            "decision": "defer",
+            "enabled": true,
+            "id": "R4",
+            "name": "General lessons need a client connection",
+            "reason": "A general lesson needs a stronger explanation of its relevance to Zidane. Review or revise the assessment."
+          }
+        ],
+        "version": "1.1"
+      },
+      "sources": {
+        "cisa-aa24-038a": {
+          "coverage": "partial",
+          "coverage_notes": "Starter selection: brief Persistence and Defense Evasion passages only. This is not a complete review of AA24-038A. Sponsor Box evidence has not been imported.",
+          "id": "cisa-aa24-038a",
+          "published": "2024-02-07",
+          "publisher": "CISA, NSA, FBI and partner agencies",
+          "synthetic": false,
+          "title": "PRC State-Sponsored Actors Compromise and Maintain Persistent Access to U.S. Critical Infrastructure",
+          "url": "https://www.cisa.gov/sites/default/files/2024-03/aa24-038a_csa_prc_state_sponsored_actors_compromise_us_critical_infrastructure_3.pdf"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {IDBFactory} from 'fake-indexeddb';
+import {openStorage,memoryStorage,StaleWorkspaceError} from '../dist/storage.js';
+
+test('IndexedDB initializes and loads an empty workspace',async()=>{const storage=await openStorage(new IDBFactory());assert.equal(storage.persistent,true);assert.equal(await storage.load(),null);storage.close();});
+test('IndexedDB saves and restores nested workspace data',async()=>{const storage=await openStorage(new IDBFactory());const workspace={schema:'test',source:{quote:'“Quoted” — café\nsecond line'},reviews:[{reason:'Checked'}]};const saved=await storage.save(workspace,0);assert.equal(saved.revision,1);assert.deepEqual((await storage.load()).workspace,workspace);storage.close();});
+test('Reopening the database retains the saved workspace',async()=>{const factory=new IDBFactory(),first=await openStorage(factory);await first.save({data:'saved'},0);first.close();const second=await openStorage(factory);assert.deepEqual((await second.load()).workspace,{data:'saved'});second.close();});
+test('Two tabs cannot silently overwrite the same workspace revision',async()=>{const factory=new IDBFactory(),a=await openStorage(factory),b=await openStorage(factory);await a.save({data:'initial'},0);await a.save({data:'first writer'},1);await assert.rejects(b.save({data:'stale overwrite'},1),StaleWorkspaceError);assert.deepEqual((await a.load()).workspace,{data:'first writer'});a.close();b.close();});
+test('Simultaneous saves yield one commit and one explicit conflict',async()=>{const factory=new IDBFactory(),a=await openStorage(factory),b=await openStorage(factory);const results=await Promise.allSettled([a.save({writer:'A'},0),b.save({writer:'B'},0)]);assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(results.filter(r=>r.status==='rejected').length,1);assert.equal((await a.load()).revision,1);a.close();b.close();});
+test('Failed structured-clone writes preserve the previous committed data',async()=>{const storage=await openStorage(new IDBFactory());await storage.save({data:'safe'},0);await assert.rejects(storage.save({invalid:()=>{}},1));assert.deepEqual((await storage.load()).workspace,{data:'safe'});storage.close();});
+test('Unavailable IndexedDB returns an explicit failure',async()=>{await assert.rejects(openStorage(null),/does not allow/);});
+test('Session-only fallback is labeled and still guards revision conflicts',async()=>{const storage=memoryStorage();assert.equal(storage.persistent,false);await storage.save({data:'session'},0);assert.deepEqual((await storage.load()).workspace,{data:'session'});await assert.rejects(storage.save({data:'stale'},0),StaleWorkspaceError);});
