@@ -6,10 +6,12 @@ Project Zidane is a browser-based workspace for reviewing cyber threat intellige
 
 ## Use the workspace
 
-1. Open a frozen case and start an independent analysis.
-2. Assess each source passage, recording the company connection, consequences, confidence and unknowns.
-3. Complete the seven campaign questions, then have another analyst review the decisions.
-4. Compare independent runs or export reviewed findings and a workspace backup.
+1. On **Start**, choose a case and start an analysis.
+2. In **Analyze**, review each passage and explain its possible connection to Zidane, consequences and uncertainties. Save each assessment.
+3. Answer the seven **Case questions**, then use **Finish analysis** to freeze the initial decisions.
+4. A different analyst can use **Review** to check the decisions. Use **Export & backup** to download the results or a copy of the workspace.
+
+Source intake, frozen cases, profile and rule editing, and run comparison are under **More tools**. These preserve the original inputs and support the team's validation plan.
 
 The starter cases contain neutral evidence rather than completed findings. The example data in `tests/training.json` is synthetic and is used only for testing.
 
@@ -35,7 +37,7 @@ Complete every candidate assessment and all seven summary responses before freez
 
 ## Ask AI about the evidence
 
-In **Analyst workspace**, open a run, select a passage and expand **Ask AI about the evidence**. You can ask about that passage or all passages in the frozen case. The assistant receives the selected source passages, their locations and coverage, and the frozen company profile. It does not receive another analyst's judgments. Its answer is shown as a draft and can be downloaded; it never changes a decision or saves an assessment for you.
+In **Analyze**, open a run, select a passage and expand **Ask AI about the evidence**. You can ask about that passage or all passages in the frozen case. The assistant receives the selected source passages, their locations and coverage, and the frozen company profile. It does not receive another analyst's judgments. Its answer is shown as a draft and can be downloaded; it never changes a decision or saves an assessment for you.
 
 The model runs in your browser through WebLLM. The first use downloads the model files from Hugging Face and a model-specific WebAssembly library from the WebLLM project; these downloads can take time and use substantial disk space. You need a secure page (`https://` or `localhost`), WebGPU, hardware acceleration and enough graphics memory. The default Llama 3.2 3B model needs roughly 2.3 GB of graphics memory; the 1B option is smaller. The exact download and memory requirements depend on the browser and model version. No API key is needed, and the question and evidence are processed on your device rather than sent to a model API.
 

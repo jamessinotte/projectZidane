@@ -44,7 +44,7 @@ test('browser workflow handles unsupported AI and a pending request across passa
   await waitFor(()=>document.querySelector('.toast.error'));
   assert.match(document.querySelector('.toast.error').textContent,/WebGPU/);
   assert.match(document.querySelector('#assistant-status').textContent,/could not be completed/);
-  assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 assessed/);
+  assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages assessed/);
 
   // Simulate a request in flight while the analyst moves to a different passage.
   const originalAsk=LocalAssistant.prototype.ask;
@@ -66,7 +66,18 @@ test('browser workflow handles unsupported AI and a pending request across passa
     switched.dispatchEvent(new window.Event('change',{bubbles:true}));
     assert.match(document.querySelector('#assistant-output').textContent,/selected passage/);
     assert.equal(document.querySelector('#assistant-result').hidden,false);
-    assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 assessed/);
+    assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages assessed/);
+
+    // Fields inside collapsed sections remain part of the saved assessment.
+    const assessment=document.querySelector('form[data-form=assessment]');
+    assessment.querySelector('[name=defensive_requirement]').value='Review remote access monitoring.';
+    assessment.querySelector('[name=notes]').value='Keep the source limitations visible.';
+    assessment.querySelector('[name=profile_asset_ids]').checked=true;
+    assessment.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    await waitFor(()=>document.querySelector('.progress-area').textContent.includes('1 / 2'));
+    assert.equal(document.querySelector('[name=defensive_requirement]').value,'Review remote access monitoring.');
+    assert.equal(document.querySelector('[name=notes]').value,'Keep the source limitations visible.');
+    assert.equal(document.querySelector('[name=profile_asset_ids]').checked,true);
 
     // Declining to leave must keep the unsaved assessment and restore the selection.
     const note=document.querySelector('[name=evidence_reason]');
