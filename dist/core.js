@@ -46,7 +46,7 @@ export function blankAssessment() {
     targetable_function: '', defensive_requirement: '', intelligence_requirement: '', assumptions: '', unknowns: '',
     essential_unknowns: true, relevance: 'generally instructive',
     evidence_confidence: {level: 'unassessed', reason: ''}, relevance_confidence: {level: 'unassessed', reason: ''},
-    tags: [], attack_ids: [], notes: '', misp_type: '', misp_value: '',
+    tags: [], attack_ids: [], notes: '', misp_type: '', misp_value: '', analyst_decision: '', decision_reason: '',
   };
 }
 export function mergedAssessment(value = {}) {
@@ -75,6 +75,7 @@ export function validateRules(ruleset) {
   requireThat(object(ruleset), 'The instruction set must be a JSON object.'); safeId(ruleset.version);
   requireThat(Array.isArray(ruleset.rules), 'Rules must be a list.');
   requireThat(typeof (ruleset.require_translation_fields ?? false) === 'boolean', 'require_translation_fields must be true or false.');
+  requireThat(typeof (ruleset.analyst_decides ?? false) === 'boolean' && typeof (ruleset.allow_instructive_retention ?? false) === 'boolean', 'Rule policy flags must be true or false.');
   const seen = new Set();
   for (const rule of ruleset.rules) {
     requireThat(object(rule), 'Every rule must be an object.');
@@ -101,6 +102,8 @@ export function validateAssessment(a) {
   for (const field of ['evidence_confidence', 'relevance_confidence']) requireThat(object(a[field]) && CONFIDENCE.includes(a[field].level) && text(a[field].reason), `Invalid ${field}.`);
   requireThat(typeof a.essential_unknowns === 'boolean', 'essential_unknowns must be true or false.');
   for (const key of Object.keys(blankAssessment()).filter(k => typeof blankAssessment()[k] === 'string' && !['evidence_status', 'connection_status', 'relevance'].includes(k))) requireThat(text(a[key]), `${key} must be text.`);
+  requireThat(a.analyst_decision === '' || DECISIONS.includes(a.analyst_decision), 'Choose retain, defer, or exclude.');
+  requireThat(!a.analyst_decision || present(a.decision_reason), 'Explain the analyst decision.');
   requireThat(Boolean(a.misp_type) === Boolean(a.misp_value.trim()), 'Choose both a MISP attribute type and a value, or leave both empty.');
   if (a.misp_type) {
     requireThat(own(MISP_TYPES, a.misp_type), 'Choose a supported MISP attribute type.');
@@ -120,20 +123,21 @@ export function validateAssessment(a) {
     }
   }
 }
-export function retentionIssues(candidate, assessment, profile, sources, requireTranslation = false) {
+export function retentionIssues(candidate, assessment, profile, sources, requireTranslation = false, rules = {}) {
   const a = mergedAssessment(assessment), issues = [], source = own(sources, candidate.source_id) ? sources[candidate.source_id] : null;
+  const lesson = rules.allow_instructive_retention === true && a.relevance === 'generally instructive';
   if (!source || !present(source.title) || !present(source.url)) issues.push('A named source and source link or reference are required.');
   for (const [key, label] of [['source_location', 'Source location'], ['quote', 'Original passage'], ['observation', 'Reported observation']]) if (!present(candidate[key])) issues.push(`${label} is missing.`);
   if (a.evidence_status !== 'supports') issues.push('An analyst must check that the passage supports the observation.');
   for (const [key, label] of [['evidence_reason', 'Explanation of evidence support'], ['required_access', 'Required access'], ['connection_reason', 'Explanation of the profile connection'], ['zidane_pathway', 'Possible Zidane pathway'], ['consequence', 'Possible consequence'], ['next_step', 'Useful client action or question']]) if (!present(a[key])) issues.push(`${label} is missing.`);
-  if (!['established', 'analogous'].includes(a.connection_status)) issues.push('The profile connection is unknown or has been ruled out.');
+  if (!['established', 'analogous'].includes(a.connection_status) && !(lesson && a.connection_status === 'unknown')) issues.push('The profile connection is unknown or has been ruled out.');
   if (!a.profile_asset_ids.length) issues.push('Select at least one supporting Zidane profile entry.');
   for (const id of a.profile_asset_ids) {
     const asset = profile.assets.find(p => p.id === id);
     if (!asset) issues.push(`Profile entry ${id} is not in the frozen profile.`);
-    else if (asset.status !== 'confirmed') issues.push(`Profile entry '${asset.name}' is ${asset.status}; establish the required company detail first.`);
+    else if (asset.status !== 'confirmed' && !(lesson && asset.status === 'assumption' && present(a.assumptions) && present(a.unknowns))) issues.push(lesson?`Profile entry '${asset.name}' is ${asset.status}; establish the required company detail or clearly describe the assumption and unknown.`:`Profile entry '${asset.name}' is ${asset.status}; establish the required company detail first.`);
   }
-  if (a.essential_unknowns) issues.push('An essential evidence or company detail is still unknown.');
+  if (a.essential_unknowns && !(lesson && present(a.unknowns))) issues.push('An essential evidence or company detail is still unknown.');
   if (a.relevance === 'background') issues.push('Background context stays separate from retained findings.');
   if (requireTranslation) {
     if (!present(a.targetable_function)) issues.push('Name the targetable Zidane function, as required by the translation method.');
@@ -151,7 +155,7 @@ function matches(c, a, profile) {
 }
 export function evaluate(candidate, value, profile, rules, sources) {
   validateRules(rules); const a = mergedAssessment(value); validateAssessment(a);
-  const issues = retentionIssues(candidate, a, profile, sources, rules.require_translation_fields ?? false);
+  const issues = retentionIssues(candidate, a, profile, sources, rules.require_translation_fields ?? false, rules);
   let decision = 'defer', reason = 'Complete the assessment and resolve the listed gaps.', matched = 'guard:incomplete', context = false;
   if (a.evidence_status === 'unsupported' && present(a.evidence_reason)) [decision, reason, matched] = ['exclude', `The source does not support the proposed observation: ${a.evidence_reason}`, 'guard:unsupported'];
   else if (a.relevance === 'background' && present(a.connection_reason)) [decision, reason, matched, context] = ['exclude', `Keep as context: ${a.connection_reason}`, 'guard:context', true];
@@ -160,7 +164,13 @@ export function evaluate(candidate, value, profile, rules, sources) {
     reason = 'No enabled rule matched; analyst follow-up is required.'; matched = 'fallback:no-match';
     for (const rule of rules.rules) if ((rule.enabled ?? true) && rule.all.every(c => matches(c, a, profile))) { [decision, reason, matched] = [rule.decision, rule.reason, rule.id]; break; }
   }
-  return {decision, reason, matched_rule: matched, retention_issues: issues, context_only: context, rules_version: rules.version, profile_version: profile.version};
+  const result = {decision, reason, matched_rule: matched, retention_issues: issues, context_only: context, rules_version: rules.version, profile_version: profile.version};
+  if (!rules.analyst_decides) return result;
+  if (a.analyst_decision === 'retain') requireThat(!issues.length && a.relevance !== 'background', `Cannot retain until these gaps are addressed: ${issues.join(' ')}`);
+  return {...result, suggested_decision:result.decision, suggested_reason:result.reason, awaiting_decision:!a.analyst_decision,
+    decision:a.analyst_decision || 'defer',
+    reason:a.analyst_decision ? a.decision_reason.trim() : 'Choose and explain your decision before finishing the analysis.',
+    context_only:a.analyst_decision === 'exclude' && a.relevance === 'background'};
 }
 
 export function emptyWorkspace() {
@@ -260,6 +270,7 @@ export function completeRun(repo, runId, minutes, actor, expected) {
   const run = repo.get('run', runId).data; ownedDraft(run, actor);
   const b = repo.get('baseline', run.baseline_id).data;
   requireThat(b.candidates.every(c => own(run.assessments, c.id)), 'Save an assessment for every candidate before completing the run.');
+  if (b.ruleset.analyst_decides) requireThat(b.candidates.every(c => present(run.assessments[c.id]?.analyst_decision) && present(run.assessments[c.id]?.decision_reason)), 'Choose and explain your decision for every passage before finishing.');
   requireThat(b.ruleset.questions.every((_, i) => present(run.summary[String(i)])), 'Answer all seven summary prompts; state explicit unknowns where needed.');
   requireThat(typeof minutes === 'number' && Number.isFinite(minutes) && minutes >= 0 && minutes < 1000000, 'Enter a nonnegative, finite completion time in minutes.');
   Object.assign(run, {status: 'complete', completed_at: now(), elapsed_minutes: minutes});
@@ -272,7 +283,7 @@ export function reviewCandidate(repo, runId, candidateId, decision, reason, revi
   requireThat(DECISIONS.includes(decision) && present(reason), 'A valid review decision and recorded reason are required.');
   const b = repo.get('baseline', run.baseline_id).data, candidate = getCandidate(b, candidateId), a = run.assessments[candidateId];
   requireThat(a, 'The candidate has no saved assessment.');
-  const issues = retentionIssues(candidate, a, b.profile, b.sources, b.ruleset.require_translation_fields ?? false);
+  const issues = retentionIssues(candidate, a, b.profile, b.sources, b.ruleset.require_translation_fields ?? false, b.ruleset);
   requireThat(decision !== 'retain' || !issues.length, `Cannot retain this record until its evidence and profile gaps are resolved in a new analysis: ${issues.join(' ')}`);
   const history = run.reviews[candidateId] ?? [], previous = history.at(-1)?.decision ?? a.evaluation.decision;
   history.push({id: newId('review'), at: now(), reviewer: reviewer.trim(), decision, reason: reason.trim(), previous_decision: previous});
@@ -334,24 +345,16 @@ export function seedWorkspace(seed) {
 
 // Add corrected starter cases without changing any existing case or analysis.
 export async function addBriefStarterCases(state, seed) {
-  const pairs = [['starter-volt-2', 'starter-volt-brief'], ['starter-sandworm-2', 'starter-sandworm-brief']];
   const repo = new Repository(state), existing = state.collections.baseline;
-  const additions = pairs.filter(([oldId, newId]) => own(existing, oldId) && !own(existing, newId));
+  const additions = seed.baseline.filter(item => !own(existing, item.id));
   if (!additions.length) return false;
-  const rules = seed.rules.find(item => item.version === 'slide15-1');
-  requireThat(rules, 'The updated starter rules are missing.');
-  const savedRules = state.collections.rules[rules.version];
-  if (savedRules && !equal(savedRules.data, rules)) return false;
-  for (const [, newId] of additions) {
-    const baseline = seed.baseline.find(item => item.id === newId);
-    requireThat(baseline, 'An updated starter case is missing.');
-    await validateBaseline(baseline);
-  }
-  if (!savedRules) saveRules(repo, rules, 'Setup');
-  for (const [, newId] of additions) {
-    const baseline = seed.baseline.find(item => item.id === newId);
-    repo.save('baseline', baseline.id, baseline, 'Setup', 'baseline.brief-added', 0, true);
-  }
+  for (const item of seed.profile) if (state.collections.profile[item.version] && !equal(state.collections.profile[item.version].data, item)) return false;
+  for (const item of seed.rules) if (state.collections.rules[item.version] && !equal(state.collections.rules[item.version].data, item)) return false;
+  for (const baseline of additions) await validateBaseline(baseline);
+  for (const item of seed.profile) if (!state.collections.profile[item.version]) saveProfile(repo, item, 'Setup');
+  for (const item of seed.rules) if (!state.collections.rules[item.version]) saveRules(repo, item, 'Setup');
+  for (const kind of ['source','candidate']) for (const item of seed[kind]) if (!own(state.collections[kind], item.id)) repo.save(kind, item.id, item, 'Setup', `${kind}.starter-added`);
+  for (const baseline of additions) repo.save('baseline', baseline.id, baseline, 'Setup', 'baseline.brief-added', 0, true);
   return true;
 }
 
@@ -436,7 +439,7 @@ export async function mispPayload(bundle) {
   requireThat(bundle.records.every(i => i.review_history.length), 'Review every candidate, including exclusions and deferrals, before preparing a MISP event.');
   const retained = bundle.records.filter(i => i.effective_evaluation.decision === 'retain');
   requireThat(retained.length > 0, 'There are no reviewed retained findings to share. Normal case exports still support an empty result.');
-  for (const i of retained) requireThat(!retentionIssues(i.candidate, i.assessment, b.profile, b.sources, b.ruleset.require_translation_fields ?? false).length, 'A retained finding does not meet the evidence and profile requirements.');
+  for (const i of retained) requireThat(!retentionIssues(i.candidate, i.assessment, b.profile, b.sources, b.ruleset.require_translation_fields ?? false, b.ruleset).length, 'A retained finding does not meet the evidence and profile requirements.');
   const eventId = await uuid5(URL_NAMESPACE, `zidane:assessment:${run.id}`), attributes = [];
   const reviewTime = bundle.records.flatMap(i => i.review_history.map(r => r.at)).sort().at(-1), date = new Date(reviewTime);
   requireThat(Number.isFinite(date.getTime()), 'The review timestamp is invalid.'); const stamp = String(Math.floor(date.getTime() / 1000));
@@ -510,12 +513,13 @@ export async function importInterchange(repo, input, actor) {
     let previous = run.assessments[id].evaluation.decision;
     for (const review of history) {
       requireThat(DECISIONS.includes(review.decision) && present(review.reason) && present(review.reviewer) && identity(review.reviewer) !== identity(run.analyst) && review.previous_decision === previous && Number.isFinite(Date.parse(review.at)), 'Invalid reviewer decision or history.');
-      if (review.decision === 'retain') requireThat(!retentionIssues(input.baseline.candidates.find(c => c.id === id), run.assessments[id], input.baseline.profile, input.baseline.sources, input.baseline.ruleset.require_translation_fields ?? false).length, 'An imported review bypasses retention requirements.');
+      if (review.decision === 'retain') requireThat(!retentionIssues(input.baseline.candidates.find(c => c.id === id), run.assessments[id], input.baseline.profile, input.baseline.sources, input.baseline.ruleset.require_translation_fields ?? false, input.baseline.ruleset).length, 'An imported review bypasses retention requirements.');
       previous = review.decision;
     }
   }
   if (run.status === 'complete') {
     requireThat(input.baseline.candidates.every(c => run.assessments[c.id]) && input.baseline.ruleset.questions.every((_, i) => present(run.summary[String(i)])) && Number.isFinite(Date.parse(run.completed_at)), 'A completed imported run is missing assessments, summary answers or completion time.');
+    if (input.baseline.ruleset.analyst_decides) requireThat(input.baseline.candidates.every(c => present(run.assessments[c.id]?.analyst_decision) && present(run.assessments[c.id]?.decision_reason)), 'A completed imported run is missing an analyst decision.');
     requireThat(typeof run.elapsed_minutes === 'number' && Number.isFinite(run.elapsed_minutes) && run.elapsed_minutes >= 0, 'Invalid imported completion duration.');
   }
   if (run.validation != null) {

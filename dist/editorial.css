@@ -247,6 +247,22 @@ summary{font-size:.875rem;color:#32687f;font-weight:600}
 .simple-case span.small{text-transform:capitalize}
 .simple-case .btn{min-width:118px;flex-shrink:0}
 .simple-footnote{padding:13px 22px;border-top:1px solid #e2eaee;background:#f8fcfe;color:#617987;font-size:.8125rem;line-height:1.55}
+.worked-link{display:flex;justify-content:space-between;align-items:center;gap:18px;margin:0 0 22px;padding:19px 22px;background:#eaf7fd;border:1px solid #c5e4f1}
+.worked-link h2{margin:0 0 3px}.worked-link p{margin:0;color:#5b7481;font-size:.875rem}
+.worked-link .btn{flex-shrink:0}
+.example-intro{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:26px;padding:25px;margin-bottom:22px;background:#fff;border:1px solid #d7e6ed}
+.example-intro-main h2{font-size:1.3rem;margin-bottom:10px}.example-intro-main>p{color:#435e6c}
+.example-rating{display:grid;gap:4px;margin:18px 0;padding:14px 16px;border-left:3px solid #4b9cc3;background:#edf8fd}
+.example-rating span,.example-scope,.example-review p,.example-review span{font-size:.875rem;line-height:1.6;color:#58727f}
+.example-review{align-self:start;padding:17px;background:#f2f8fb;border:1px solid #d7e9f1}.example-review strong{color:#2a5064}.example-review p{margin:8px 0 12px}
+.example-actions{margin:8px 0 0;padding-left:21px}.example-actions li+li{margin-top:10px}
+.example-findings{display:grid;gap:16px;margin-bottom:22px}.example-finding{background:#fff;border:1px solid #d8e6ed;padding:22px}
+.example-finding-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;border-bottom:1px solid #e1ebef;padding-bottom:13px;margin-bottom:15px}.example-finding-head h3{margin:0}.example-finding-head a{font-size:.875rem;font-weight:600}
+.example-finding dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 25px;margin:0}.example-finding dt{font-size:.8125rem;font-weight:700;color:#3a6275}.example-finding dd{margin:3px 0 0;font-size:.9375rem;line-height:1.55;color:#405e6d}
+.example-check{margin:16px 0 0;padding-top:13px;border-top:1px solid #e2edf2;color:#56717e;font-size:.875rem}
+.example-answer{padding:13px 0;border-top:1px solid #e2ebef}.example-answer h3{margin:0 0 4px}.example-answer p{margin:0;color:#4b6674}
+.scenario-guide{margin:0 0 20px;padding:13px 15px;background:#eef8fd;border:1px solid #cde5f0}.scenario-guide summary{cursor:pointer}.scenario-guide p,.scenario-guide li{font-size:.8125rem;line-height:1.55;color:#526e7d}.scenario-guide p{margin:10px 0}.scenario-guide ul{margin:8px 0;padding-left:19px}.scenario-guide li+li{margin-top:5px}
+.analyst-choice{padding:17px;margin-top:20px;background:#f4fafd;border:1px solid #cfe5ef}.analyst-choice h3{margin-bottom:5px}.analyst-choice .help{margin-bottom:12px}
 .task-list{padding-left:19px!important}
 .task-list li+li{margin-top:10px}
 .assessment-intro{margin-bottom:20px}
@@ -261,8 +277,8 @@ summary{font-size:.875rem;color:#32687f;font-weight:600}
 .assessment-extra>summary span{margin-left:auto;color:#6b8290;font-size:.75rem;font-weight:500;text-align:right}
 .assessment-extra>.details-content{padding:0 15px 12px}
 .assessment-extra .help{margin:0 0 12px}
-@media(max-width:1000px){.simple-layout{grid-template-columns:1fr}}
-@media(max-width:600px){.simple-cases{padding:0 17px}.simple-case{align-items:flex-start;flex-direction:column;gap:12px}.simple-case .btn{min-width:0}.simple-footnote{padding:13px 17px}.assessment-extra>summary{align-items:flex-start;flex-wrap:wrap}.assessment-extra>summary span{order:3;width:100%;text-align:left}}
+@media(max-width:1000px){.simple-layout{grid-template-columns:1fr}.example-intro{grid-template-columns:1fr}}
+@media(max-width:600px){.simple-cases{padding:0 17px}.simple-case,.worked-link,.example-finding-head{align-items:flex-start;flex-direction:column;gap:12px}.simple-case .btn{min-width:0}.simple-footnote{padding:13px 17px}.assessment-extra>summary{align-items:flex-start;flex-wrap:wrap}.assessment-extra>summary span{order:3;width:100%;text-align:left}.example-finding dl{grid-template-columns:1fr}.example-intro,.example-finding{padding:18px}}
 
 /* Definitions sit beside the evidence and fields they explain. */
 .evidence-label{font-size:.875rem;font-weight:700;color:#284e60;margin:16px 0 3px}

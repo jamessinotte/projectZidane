@@ -47,10 +47,14 @@ test('Create a case, open its source, assess multiple passages and reopen the wo
     const assessment=document.querySelector('form[data-form=assessment]');
     assessment.querySelector('[name=misp_type]').value='domain';
     assessment.querySelector('[name=misp_value]').value='example.org';
+    assessment.querySelector('[name=analyst_decision]').value='defer';
+    assessment.querySelector('[name=decision_reason]').value='The company connection needs review.';
     assessment.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
     await waitFor(()=>document.querySelector('.progress-area').textContent.includes('1 / 2'));
     assert.equal(document.querySelector('[name=misp_type]').value,'domain');
     assert.equal(document.querySelector('[name=misp_value]').value,'example.org');
+    assert.equal(document.querySelector('[name=analyst_decision]').value,'defer');
+    assert.match(document.querySelector('.decision-box').textContent,/The company connection needs review/);
     const selector=document.querySelector('[data-change=candidate]');selector.value=selector.options[1].value;selector.dispatchEvent(new window.Event('change',{bubbles:true}));
     assert.match(document.querySelector('.evidence-box').textContent,/A second cited passage/);
     dom.window.close();
@@ -60,5 +64,9 @@ test('Create a case, open its source, assess multiple passages and reopen the wo
     assert.match(document.querySelector('.progress-area').textContent,/1 \/ 2 passages assessed/);
     assert.equal(document.querySelector('[name=misp_type]').value,'domain');
     assert.equal(document.querySelector('[name=misp_value]').value,'example.org');
+    document.querySelector('[data-nav=example]').click();
+    assert.equal(document.querySelectorAll('.example-finding').length,4);
+    assert.match(document.querySelector('.example-review').textContent,/not received an independent human review/i);
+    assert.equal(document.querySelectorAll('.example-actions li').length,3);
   } finally {dom.window.close();}
 });

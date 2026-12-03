@@ -2,6 +2,7 @@ import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../dist/core.js';
+import {VOLT_EXAMPLE} from '../dist/volt-example.js';
 
 const read=async name=>JSON.parse(await readFile(new URL(name,import.meta.url),'utf8'));
 const training=await read('training.json'), parity=await read('python-parity.json'), pythonExport=await read('python-export.json'), pythonMisp=await read('python-misp.json');
@@ -12,9 +13,50 @@ function reviewed(repo,record){let r=record;for(const [cid,a] of Object.entries(
 
 for(const row of parity.cases)test(`Python parity: ${row.name}`,()=>assert.deepEqual(C.evaluate(parity.baseline.candidates[0],row.assessment,parity.baseline.profile,parity.baseline.ruleset,parity.baseline.sources),row.expected));
 test('Fingerprints validate the starter and imported training cases',async()=>{for(const b of seed.baseline)await C.validateBaseline(b);await C.validateBaseline(training.baseline);});
-test('Neutral seed has evidence and no manufactured results',()=>{const r=new C.Repository(C.seedWorkspace(seed));assert.equal(r.list('source').length,2);assert.equal(r.list('candidate').length,4);assert.equal(r.list('baseline').length,2);assert.equal(r.list('run').length,0);assert.equal(r.list('profile')[0].data.assets.filter(a=>a.status==='confirmed').length,1);});
+test('Neutral seed has evidence and no manufactured results',()=>{const r=new C.Repository(C.seedWorkspace(seed));assert.equal(r.list('source').length,2);assert.equal(r.list('candidate').length,8);assert.equal(r.list('baseline').length,2);assert.equal(r.list('run').length,0);assert.equal(r.list('profile')[0].data.assets.filter(a=>a.status==='confirmed').length,4);});
 test('Starter cases use the seven questions from the sponsor brief',()=>{for(const b of seed.baseline){assert.equal(b.ruleset.questions_confirmed,true);assert.deepEqual(b.ruleset.questions,['What happened?','Who or what was targeted?','What did the adversary actually do?','How would ATT&CK describe the key behaviors?','Why could this matter to Project Zidane?','What should the client do with this information?','How confident are you, and what do we still not know?']);}});
-test('Adding updated starter cases preserves existing frozen analyses',async()=>{const state=C.seedWorkspace(seed),repo=new C.Repository(state),old=C.clone(seed.baseline[0]);old.id=old.campaign==='Sandworm'?'starter-sandworm-2':'starter-volt-2';old.ruleset.version='1.1';old.ruleset.questions_confirmed=false;old.fingerprint=await C.fingerprint({campaign:old.campaign,profile:old.profile,ruleset:old.ruleset,sources:old.sources,candidates:old.candidates});delete state.collections.baseline[seed.baseline[0].id];delete state.collections.rules['slide15-1'];repo.save('baseline',old.id,old,'Setup','test',0,true);const original=C.clone(repo.get('baseline',old.id));assert.equal(await C.addBriefStarterCases(state,seed),true);assert.deepEqual(repo.get('baseline',old.id),original);assert.equal(repo.get('baseline',seed.baseline[0].id).data.ruleset.questions_confirmed,true);assert.equal(await C.addBriefStarterCases(state,seed),false);});
+test('Adding slide-aligned starters preserves old frozen cases and completed runs',async()=>{
+ const state=C.emptyWorkspace(),repo=new C.Repository(state);await C.importInterchange(repo,pythonExport,'Importer');
+ const oldCase=repo.get('baseline',pythonExport.baseline.id),oldRun=repo.get('run',pythonExport.run.id);
+ assert.equal(await C.addBriefStarterCases(state,seed),true);
+ assert.deepEqual(repo.get('baseline',oldCase.id),oldCase);assert.deepEqual(repo.get('run',oldRun.id),oldRun);
+ assert.equal(repo.get('baseline','starter-volt-slides').data.candidates.length,4);
+ assert.equal(repo.get('profile','slides-2').data.assets.find(a=>a.id==='transport-lifecycle').status,'confirmed');
+ assert.equal(await C.addBriefStarterCases(state,seed),false);await C.validateWorkspace(state);
+});
+test('Worked example uses four traceable starter observations and marks its review limits',()=>{
+ const b=seed.baseline.find(x=>x.campaign==='Volt Typhoon');
+ assert.equal(VOLT_EXAMPLE.findings.length,4);assert.equal(VOLT_EXAMPLE.questions.length,7);assert.equal(VOLT_EXAMPLE.actions.length,3);
+ for(const f of VOLT_EXAMPLE.findings){const c=b.candidates.find(x=>x.id===f.id);assert.ok(c);assert.equal(c.quote,f.quote);assert.equal(c.source_location.includes(`Page ${f.page}`),true);assert.match(f.techniqueUrl,/^https:\/\/attack\.mitre\.org\/techniques\//);}
+ assert.match(VOLT_EXAMPLE.review,/not received an independent human review/i);assert.match(VOLT_EXAMPLE.scope,/does not establish that Volt Typhoon targeted Zidane/i);
+});
+test('The analyst can retain an explained Tier 3 lesson without inventing a confirmed pathway',()=>{
+ const b=seed.baseline.find(x=>x.campaign==='Volt Typhoon'),c=b.candidates[0];
+ const a={...C.blankAssessment(),evidence_status:'supports',evidence_reason:'The cited source reports appliance exploitation.',required_access:'A reachable vulnerable appliance.',profile_asset_ids:['comms-edge'],connection_status:'unknown',connection_reason:'An edge interface would be relevant if present.',zidane_pathway:'Possible only if an exposed path exists.',targetable_function:'Mission support',consequence:'Possible unauthorized access to supporting systems.',next_step:'Confirm the edge inventory.',intelligence_requirement:'Identify exposed services.',assumptions:'A comparable service might exist.',unknowns:'Zidane exposure is not established.',essential_unknowns:true,relevance:'generally instructive',evidence_confidence:{level:'high',reason:'The advisory states the behavior.'},relevance_confidence:{level:'medium',reason:'The scenario is relevant but exposure is unknown.'},analyst_decision:'retain',decision_reason:'Useful general lesson; applicability is unconfirmed.'};
+ const result=C.evaluate(c,a,b.profile,b.ruleset,b.sources);assert.equal(result.decision,'retain');assert.equal(result.suggested_decision,'retain');assert.deepEqual(result.retention_issues,[]);
+ const exclude=C.evaluate(c,{...a,analyst_decision:'exclude',decision_reason:'Not useful for this client.'},b.profile,b.ruleset,b.sources);assert.equal(exclude.decision,'exclude');assert.equal(exclude.suggested_decision,'retain');
+ assert.throws(()=>C.evaluate(c,{...a,relevance:'strongly analogous'},b.profile,b.ruleset,b.sources),/Cannot retain/);
+ assert.throws(()=>C.evaluate(c,{...a,unknowns:''},b.profile,b.ruleset,b.sources),/Cannot retain/);
+});
+test('Finishing a slide-aligned analysis requires an explained analyst decision',async()=>{
+ const state=C.seedWorkspace(seed),repo=new C.Repository(state),b=await C.createCaseFromReport(repo,{name:'Decision test',url:'https://example.org',profileVersion:'slides-2',ruleVersion:'slide-method-2',passages:[{quote:'A test passage.',observation:'A reported behavior.',location:'Page 1'}]},'A');
+ let r=C.createRun(repo,b.id,'Decision test','A');r=C.saveAssessment(repo,r.id,b.data.candidates[0].id,C.blankAssessment(),'A',r.revision);
+ r=C.saveSummary(repo,r.id,Object.fromEntries(b.data.ruleset.questions.map((_,i)=>[String(i),'Unknown.'])),'A',r.revision);
+ assert.throws(()=>C.completeRun(repo,r.id,1,'A',r.revision),/Choose and explain/);
+ r=C.saveAssessment(repo,r.id,b.data.candidates[0].id,{...C.blankAssessment(),analyst_decision:'defer',decision_reason:'More source context is needed.'},'A',r.revision);
+ r=C.completeRun(repo,r.id,1,'A',r.revision);const copy=new C.Repository(C.emptyWorkspace());await C.importInterchange(copy,C.buildBundle(repo,r.id),'Importer');
+ assert.equal(copy.get('run',r.id).data.assessments[b.data.candidates[0].id].evaluation.decision,'defer');
+});
+test('Reviewed Tier 3 lessons retain their unknowns through MISP export',async()=>{
+ const state=C.seedWorkspace(seed),repo=new C.Repository(state),b=repo.get('baseline','starter-volt-slides').data;
+ let r=C.createRun(repo,b.id,'Slide-aligned analysis','A');
+ for(const c of b.candidates){const a={...C.blankAssessment(),evidence_status:'supports',evidence_reason:'The source passage supports this behavior.',required_access:'Access described in the report.',profile_asset_ids:['enterprise-identity'],connection_status:'unknown',connection_reason:'A comparable identity path may matter.',zidane_pathway:'Only if a comparable account exists.',targetable_function:'Mission support',consequence:'Potential unauthorized access.',next_step:'Confirm the account inventory.',intelligence_requirement:'Identify account and access boundaries.',assumptions:'A comparable path may exist.',unknowns:'Zidane accounts are not established.',essential_unknowns:true,relevance:'generally instructive',evidence_confidence:{level:'high',reason:'The behavior is stated in the source.'},relevance_confidence:{level:'medium',reason:'The scenario path is not confirmed.'},analyst_decision:'retain',decision_reason:'Useful lesson, with a conditional pathway.'};r=C.saveAssessment(repo,r.id,c.id,a,'A',r.revision);}
+ r=C.saveSummary(repo,r.id,Object.fromEntries(b.ruleset.questions.map((_,i)=>[String(i),'Unknown or conditional.'])),'A',r.revision);r=C.completeRun(repo,r.id,1,'A',r.revision);
+ for(const c of b.candidates)r=C.reviewCandidate(repo,r.id,c.id,'retain','Reviewed as a general lesson.','B',r.revision);
+ const bundle=C.buildBundle(repo,r.id,true),event=(await C.mispPayload(bundle)).Event;
+ assert.equal(bundle.counts.retain,4);assert.ok(event.Attribute.some(a=>a.value.includes('Zidane accounts are not established')));
+ assert.ok(event.Attribute.every(a=>a.to_ids===false&&a.disable_correlation===true));await C.validateWorkspace(state);
+});
 test('Invalid field and operator objects produce explained errors',()=>{for(const key of ['field','op'])for(const value of [[],{},null,1]){const r=C.clone(training.baseline.ruleset);r.rules[0].all[0][key]=value;assert.throws(()=>C.validateRules(r));}});
 test('List/scalar rule combinations cannot silently fail',()=>{for(const condition of [{field:'tags',op:'in',value:['x']},{field:'profile_categories',op:'equals',value:'asset'},{field:'relevance',op:'contains_any',value:['background']}]){const r=C.clone(training.baseline.ruleset);r.rules[0].all=[condition];assert.throws(()=>C.validateRules(r));}});
 test('Profile and rule versions are immutable',()=>{const {repo,b}=fixture();assert.throws(()=>C.saveProfile(repo,b.profile,'Editor'),C.ConflictError);assert.throws(()=>C.saveRules(repo,b.ruleset,'Editor'),C.ConflictError);});
