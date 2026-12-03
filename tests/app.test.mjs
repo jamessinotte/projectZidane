@@ -34,10 +34,18 @@ test('browser workflow handles unsupported AI and a pending request across passa
   document.querySelector('[data-action="new-run"]').click();
   const create=await waitFor(()=>document.querySelector('form[data-form="new-run"]'));
   create.querySelector('[name="name"]').value='Test analysis';
+  const caseSelect=create.querySelector('[name=baseline_id]');
+  caseSelect.value=[...caseSelect.options].find(o=>o.textContent.includes('Sandworm')).value;
   create.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
   const panel=await waitFor(()=>document.querySelector('.assistant-panel'));
   assert.match(panel.textContent,/Ask AI about the evidence/);
   assert.match(panel.textContent,/Runs on your device/);
+  assert.match(document.querySelector('.observation-block').textContent,/not a claim.*Zidane/i);
+  assert.match(document.querySelector('.term-guide').textContent,/Hypervisor.*virtual computers/is);
+  assert.match(document.querySelector('.passage-example').textContent,/Does Zidane have a hypervisor/i);
+  assert.match(document.querySelector('.passage-example').textContent,/assumption/i);
+  assert.match(document.querySelector('#help-evidence_status').textContent,/Compare the observation/);
+  assert.equal(document.querySelector('[name=evidence_status]').value,'unchecked');
   const form=panel.querySelector('form[data-form="assistant"]');
   form.querySelector('[name="assistant-question"]').value='What remains unknown?';
   form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
@@ -56,6 +64,7 @@ test('browser workflow handles unsupported AI and a pending request across passa
     const candidate=document.querySelector('[data-change=candidate]');
     candidate.value=candidate.options[1].value;
     candidate.dispatchEvent(new window.Event('change',{bubbles:true}));
+    assert.match(document.querySelector('.passage-example').textContent,/did not determine how the actor first entered/i);
     assert.match(document.querySelector('#assistant-status').textContent,/another passage/);
     assert.equal(document.querySelector('.assistant-panel button[type=submit]').disabled,true);
     finish('A draft grounded in the selected passage.');

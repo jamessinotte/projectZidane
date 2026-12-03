@@ -253,3 +253,32 @@ summary{font-size:.875rem;color:#32687f;font-weight:600}
 .assessment-extra .help{margin:0 0 12px}
 @media(max-width:1000px){.simple-layout{grid-template-columns:1fr}}
 @media(max-width:600px){.simple-cases{padding:0 17px}.simple-case{align-items:flex-start;flex-direction:column;gap:12px}.simple-case .btn{min-width:0}.simple-footnote{padding:13px 17px}.assessment-extra>summary{align-items:flex-start;flex-wrap:wrap}.assessment-extra>summary span{order:3;width:100%;text-align:left}}
+
+/* Definitions sit beside the evidence and fields they explain. */
+.evidence-label{font-size:.875rem;font-weight:700;color:#284e60;margin:16px 0 3px}
+.evidence-box .evidence-definition{font-size:.8125rem;color:#587382;line-height:1.55;margin:0 0 9px}
+.evidence-box .observation-block{border-top:1px solid #cee3ec;margin-top:16px;padding-top:1px}
+.evidence-box .observation-block>p:last-child{margin-bottom:0}
+.term-guide{margin-top:18px;padding-top:12px;border-top:1px solid #cde2ec}
+.term-guide summary{font-size:.875rem;color:#2d6179}
+.term-guide dl{margin:10px 0 0}
+.term-guide dl>div{display:grid;grid-template-columns:100px minmax(0,1fr);gap:12px;padding:6px 0}
+.term-guide dt{font-size:.8125rem;font-weight:650;color:#31596c}
+.term-guide dt a{text-decoration:underline;text-underline-offset:2px}
+.term-guide dd{margin:0;font-size:.8125rem;line-height:1.55;color:#496674}
+.evidence-box .term-guide p{margin:10px 0 0;font-size:.8125rem;color:#607c89}
+.passage-example{border:1px solid #cde2ec;border-radius:2px;background:#fff;padding:19px 20px;margin-bottom:18px}
+.passage-example .eyebrow{margin:0 0 7px}
+.passage-example h3{margin:0 0 12px;font-size:1rem}
+.passage-example dl{margin:0}
+.passage-example dl>div{padding:9px 0;border-top:1px solid #e4edf1}
+.passage-example dt{font-size:.8125rem;font-weight:700;color:#315c71;margin-bottom:3px}
+.passage-example dd{margin:0;font-size:.875rem;line-height:1.6;color:#506b79}
+.passage-example>p{margin:10px 0 0;font-size:.8125rem;color:#647e89;line-height:1.55}
+.section-guidance{font-size:.875rem;line-height:1.6;color:#536f7e;margin:0 0 18px}
+.assessment-panel .field .help,.check-help{font-size:.8125rem;color:#536d7b;line-height:1.55;margin:0}
+.check-help{margin:5px 0 0 24px}
+.decision-guide{margin-top:24px;padding:14px 16px;background:#f0f8fc;border:1px solid #d5e8f1;color:#365b6c;font-size:.8125rem;line-height:1.6}
+.decision-guide strong{font-size:.875rem}
+.decision-guide p{margin:5px 0 0;line-height:1.6}
+@media(max-width:420px){.term-guide dl>div{grid-template-columns:1fr;gap:2px}}

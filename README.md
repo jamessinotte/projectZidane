@@ -13,7 +13,7 @@ Project Zidane is a browser-based workspace for reviewing cyber threat intellige
 
 Source intake, frozen cases, profile and rule editing, and run comparison are under **More tools**. These preserve the original inputs and support the team's validation plan.
 
-The starter cases contain neutral evidence rather than completed findings. The example data in `tests/training.json` is synthetic and is used only for testing.
+The starter cases contain neutral evidence rather than completed findings. On each passage, the interface explains the source/observation distinction and the assessment choices. The starter passages also include a worked example based on that case’s frozen company profile; it is guidance, not a saved decision. Technical term links lead to NIST or MITRE references. The example data in `tests/training.json` is synthetic and is used only for testing.
 
 ## Analysis workflow
 
