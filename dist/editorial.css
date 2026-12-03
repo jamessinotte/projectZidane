@@ -406,3 +406,38 @@ summary{color:#396f8f;font-weight:500;font-size:.8rem}
  .application-footer{font-size:.64rem;gap:12px;flex-direction:column;align-items:flex-start;margin-top:30px}
  .toast{font-size:.8rem}
 }
+
+/* Readable, consistent typography for the analyst workspace. */
+html{font-size:16px}
+.wordmark-note,.edition-label,.saved-state,.actor-control label,.page-location,.page-location>span{font-size:.8125rem}
+.actor-control input,.nav-link,.tools-nav summary,.tools-menu .nav-link,.mobile-menu{font-size:.875rem}
+.page-head p,.casebook-lead,.case-ledger-copy>p:not(.case-category),.context-copy p,.notes-empty p,
+.empty p,.evidence-box p,.decision-box p,.readonly-field dd,.source-register-copy>p:not(.source-byline),
+.profile-ledger-row dd,.rule-row p,.export-row p,.sharing-panel>.small,.assistant-intro,#assistant-output,
+.dialog-body p,.score-help{font-size:1rem;line-height:1.7}
+.btn,.btn.small,.text-button,.desk-cases>.section-head .text-button,.context-copy>.text-button,
+.notes-empty .text-button,.source-register-actions a,.source-register-actions .text-button,
+.export-row .btn,.tab,summary,.field>label,.field-label,.toolbar .field label,.check,
+.assistant-local,.assistant-result-head,.dialog-body label{font-size:.875rem}
+.field input,.field select,.field textarea{font-size:1rem}
+.small,.muted,.hint,.help,.field .help,.eyebrow,.section-index,.folio-label,.case-category,
+.case-ledger-meta,.ledger-footnote,.snapshot-label,.progress-area small,.source-byline,
+.source-endnote,.profile-ledger-row .profile-basis,.readonly-field dt,.assistant-note,
+#assistant-status,.assistant-result-head span,.application-footer,.stat-label,.stat-foot,
+.desk-inventory dt,.form-footer p,.lock-note,.evidence-box .eyebrow,.evidence-box .source-location,
+.intro-footnote p,.method-line li{font-size:.875rem;line-height:1.55}
+.badge,.check .badge{font-size:.8125rem}
+table,td strong{font-size:.9375rem}th,td .small{font-size:.875rem}
+.form-section-title span{display:none}
+.casebook-intro h1{font-size:clamp(2.45rem,3.4vw,3.1rem);max-width:12ch;line-height:1.12}
+.casebook-lead{max-width:390px}
+.casebook-intro>.btn{font-size:.9375rem}
+.case-ledger-row{grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:center}
+.case-ledger-copy h3{font-size:1.65rem;letter-spacing:-.4px;margin:0 0 8px;color:#1f4d69}
+.case-ledger-copy>p:not(.case-category){max-width:500px}
+.case-open{display:inline-flex;align-items:center;justify-content:center;width:auto;height:auto;min-height:40px;padding:8px 13px;margin:0;font-size:.875rem;font-weight:500;white-space:nowrap}
+.context-copy h2{font-size:1rem;font-weight:600}
+.method-line li+li::before{content:'•';color:#84aabf;margin-right:8px}
+@media(max-width:900px){.nav-link{font-size:.9375rem}.casebook-intro h1{font-size:2.55rem}}
+@media(max-width:700px){.casebook-intro h1{font-size:2.5rem}.case-ledger-row{grid-template-columns:minmax(0,1fr) auto}.context-copy>.text-button{margin-left:0}.method-line li+li::before{content:none}}
+@media(max-width:480px){.casebook-intro h1{font-size:2.25rem!important}.case-ledger-row{grid-template-columns:1fr;gap:12px}.case-open{justify-self:start}.case-ledger-meta{gap:4px}.field input,.field select,.field textarea{font-size:1rem}.application-footer{font-size:.875rem}}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
 import {indexedDB} from 'fake-indexeddb';
+import {LocalAssistant} from '../dist/assistant.js';
 
 const html = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
 const seed = JSON.parse(await readFile(new URL('../dist/seed.json', import.meta.url), 'utf8'));
@@ -16,7 +17,7 @@ async function waitFor(check) {
   throw new Error('The page did not reach the expected state.');
 }
 
-test('browser workflow opens a run and explains unsupported local AI without changing the assessment', async () => {
+test('browser workflow handles unsupported AI and a pending request across passages', async () => {
   const dom = new JSDOM(html, {url:'https://zidane.example/', pretendToBeVisual:true});
   const {window} = dom;
   window.scrollTo=()=>{};
@@ -44,5 +45,30 @@ test('browser workflow opens a run and explains unsupported local AI without cha
   assert.match(document.querySelector('.toast.error').textContent,/WebGPU/);
   assert.match(document.querySelector('#assistant-status').textContent,/could not be completed/);
   assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 assessed/);
-  dom.window.close();
+
+  // Simulate a request in flight while the analyst moves to a different passage.
+  const originalAsk=LocalAssistant.prototype.ask;
+  let finish;
+  LocalAssistant.prototype.ask=()=>new Promise(resolve=>{finish=resolve;});
+  try {
+    form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    assert.equal(form.querySelector('button[type=submit]').disabled,true);
+    const candidate=document.querySelector('[data-change=candidate]');
+    candidate.value=candidate.options[1].value;
+    candidate.dispatchEvent(new window.Event('change',{bubbles:true}));
+    assert.match(document.querySelector('#assistant-status').textContent,/another passage/);
+    assert.equal(document.querySelector('.assistant-panel button[type=submit]').disabled,true);
+    finish('A draft grounded in the selected passage.');
+    await waitFor(()=>!document.querySelector('.assistant-panel button[type=submit]').disabled);
+    assert.equal(document.querySelector('#assistant-status').textContent,'');
+    const switched=document.querySelector('[data-change=candidate]');
+    switched.value=switched.options[0].value;
+    switched.dispatchEvent(new window.Event('change',{bubbles:true}));
+    assert.match(document.querySelector('#assistant-output').textContent,/selected passage/);
+    assert.equal(document.querySelector('#assistant-result').hidden,false);
+    assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 assessed/);
+  } finally {
+    LocalAssistant.prototype.ask=originalAsk;
+    dom.window.close();
+  }
 });

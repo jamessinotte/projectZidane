@@ -1,12 +1,12 @@
 # Project Zidane · CTI Prototype
 
-A static frontend for translating general threat reporting into evidence-based judgments for the fictional Zidane company. The sky-blue and white interface uses self-hosted Fraunces and DM Sans fonts, a horizontal navigation bar, and an asymmetric casebook with ruled evidence registers.
+Project Zidane is a browser-based workspace for reviewing cyber threat intelligence and assessing its potential relevance to a fictional microreactor program. Analysts can organize source evidence, work from frozen cases, record independent assessments, review decisions, and export their findings.
 
 **Frontend only:** the analysis workflow and optional AI model run in the visitor's browser. Production hosting needs only the files in `dist/`; Python and Node are not application-server requirements. Saved work stays in that browser's IndexedDB.
 
 ## Visual walkthrough
 
-These are screenshots of the running frontend. The casebook shows the neutral starter cases. The populated analyst, comparison and export screens use the invented fixture in `tests/training.json`; they are demonstrations, not findings about actual Zidane systems or measured research results.
+These screenshots show an earlier version of the frontend. The casebook shows the neutral starter cases. The populated analyst, comparison and export screens use the invented fixture in `tests/training.json`; they are demonstrations, not findings about actual Zidane systems or measured research results.
 
 ### 1. Open a frozen case
 
