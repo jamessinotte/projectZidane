@@ -284,6 +284,29 @@ export function seedWorkspace(seed) {
   return state;
 }
 
+// Add corrected starter cases without changing any existing case or analysis.
+export async function addBriefStarterCases(state, seed) {
+  const pairs = [['starter-volt-2', 'starter-volt-brief'], ['starter-sandworm-2', 'starter-sandworm-brief']];
+  const repo = new Repository(state), existing = state.collections.baseline;
+  const additions = pairs.filter(([oldId, newId]) => own(existing, oldId) && !own(existing, newId));
+  if (!additions.length) return false;
+  const rules = seed.rules.find(item => item.version === 'slide15-1');
+  requireThat(rules, 'The updated starter rules are missing.');
+  const savedRules = state.collections.rules[rules.version];
+  if (savedRules && !equal(savedRules.data, rules)) return false;
+  for (const [, newId] of additions) {
+    const baseline = seed.baseline.find(item => item.id === newId);
+    requireThat(baseline, 'An updated starter case is missing.');
+    await validateBaseline(baseline);
+  }
+  if (!savedRules) saveRules(repo, rules, 'Setup');
+  for (const [, newId] of additions) {
+    const baseline = seed.baseline.find(item => item.id === newId);
+    repo.save('baseline', baseline.id, baseline, 'Setup', 'baseline.brief-added', 0, true);
+  }
+  return true;
+}
+
 export function buildBundle(repo, runId, reviewed = false) {
   const record = repo.get('run', runId), run = record.data, baseline = repo.get('baseline', run.baseline_id).data;
   const records = baseline.candidates.map(c => ({candidate: c, source: baseline.sources[c.source_id], assessment: run.assessments[c.id] ?? null, initial_evaluation: effectiveEvaluation(run, c.id), effective_evaluation: effectiveEvaluation(run, c.id, reviewed), review_history: run.reviews[c.id] ?? []}));

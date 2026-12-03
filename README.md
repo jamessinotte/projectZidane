@@ -2,7 +2,7 @@
 
 A static frontend for translating general threat reporting into evidence-based judgments for the fictional Zidane company. The sky-blue and white interface uses self-hosted Fraunces and DM Sans fonts, a horizontal navigation bar, and an asymmetric casebook with ruled evidence registers.
 
-**Frontend only:** all application logic runs in the visitor's browser. Production hosting needs only the files in `dist/`; Python and Node are not application-server requirements. Saved work stays in that browser's IndexedDB.
+**Frontend only:** the analysis workflow and optional AI model run in the visitor's browser. Production hosting needs only the files in `dist/`; Python and Node are not application-server requirements. Saved work stays in that browser's IndexedDB.
 
 ## Visual walkthrough
 
@@ -52,6 +52,14 @@ flowchart TD
 
 Complete every candidate assessment and all seven summary responses before freezing a run. ATT&CK mapping is optional, and there is no finding quota. Missing evidence or an unresolved essential company detail prevents retention.
 
+## Ask AI about the evidence
+
+In **Analyst workspace**, open a run, select a passage and use **Ask AI about the evidence**. You can ask about that passage or all passages in the frozen case. The assistant receives the selected source passages, their locations and coverage, and the frozen company profile. It does not receive another analyst's judgments. Its answer is shown as a draft and can be downloaded; it never changes a decision or saves an assessment for you.
+
+The model runs in your browser through WebLLM. The first use downloads the model files from Hugging Face and a model-specific WebAssembly library from the WebLLM project; these downloads can take time and use substantial disk space. You need a secure page (`https://` or `localhost`), WebGPU, hardware acceleration and enough graphics memory. The default Llama 3.2 3B model needs roughly 2.3 GB of graphics memory; the 1B option is smaller. The exact download and memory requirements depend on the browser and model version. No API key is needed, and the question and evidence are processed on your device rather than sent to a model API.
+
+Local models can miss context or invent details. Check every claim against the original report, keep Zidane assumptions separate from reported facts, and make your own assessment. If AI assistance is used in an independent comparison, record that use in the analyst notes so the review can account for it. The model sees only the passages entered into the case; it does not fetch or read an entire report from its link. If a case exceeds the local model's context limit, select a single passage or prepare a smaller case.
+
 ## Browser architecture
 
 The static host supplies the interface and starter files. Application logic, saves and interchange run in the browser; collaboration uses manually transferred files.
@@ -79,7 +87,7 @@ Open http://localhost:8000. Python here only serves static files; it does not ru
 
 ## Hosting
 
-Publish the contents of **`dist/`** to any HTTPS static host. No Python, Streamlit, database server, API keys, Node server, or build step is required. Keep its JavaScript, CSS, fonts and `seed.json` beside `index.html`. Relative asset paths support hosting under a subdirectory; hash routes need no server-side SPA rewrite.
+Publish the contents of **`dist/`** to any HTTPS static host, preserving its folders. No Python, Streamlit, database server, API keys, Node server, or build step is required. Relative asset paths support hosting under a subdirectory; hash routes need no server-side SPA rewrite.
 
 For a host with repository settings:
 
@@ -89,7 +97,7 @@ For a host with repository settings:
 | Publish / output directory | `dist` |
 | Runtime environment variables | None |
 
-This repository contains the portable frontend source and tests. Hosting-specific project IDs are omitted so the files can be deployed independently. The existing hosted preview is private to its owner: https://zidane-cti-73b91.jamessinotte.chatgpt.site/.
+This repository contains the portable frontend source and tests. Hosting-specific project IDs are omitted so the files can be deployed independently. The existing [hosted workspace](https://zidane-cti-73b91.jamessinotte.chatgpt.site/) may not include the latest changes in this repository.
 
 Serve over HTTP for local development; opening `index.html` with `file://` does not support module loading and starter-data fetches consistently.
 
@@ -120,7 +128,7 @@ Official setup references: [Cloudflare static HTML deployment](https://developer
 
 Work is saved in this browser's IndexedDB. A transactional workspace revision prevents silent overwrites when two tabs save concurrently. If persistent storage is unavailable, the app explicitly identifies the session-only fallback. Clearing browser data also removes local work. **Download a workspace backup** from Exports & backup to preserve it or move devices.
 
-The hosted frontend has no shared database, authenticated analyst identities, cloud sync, live MISP connection, or automated threat inference. Analyst/reviewer names are self-declared labels; changing a name is not a security boundary. Independent collaboration uses portable files:
+The hosted frontend has no shared database, authenticated analyst identities, cloud sync or live MISP connection. The optional local model provides suggestions only when asked. Analyst/reviewer names are self-declared labels; changing a name is not a security boundary. Independent collaboration uses portable files:
 
 1. Export a frozen neutral case from Frozen cases.
 2. Another analyst imports that case and creates a blank run in their own browser.
@@ -133,7 +141,7 @@ Case and run imports merge compatible records. A full browser backup replaces th
 
 Source evidence stays separate from judgment. Freeze a case to fix its source passages, profile and rules. Assess behavior, required access, company exposure, targetable function, consequence, defensive requirements and intelligence needs. ATT&CK mappings are optional and there is no finding quota. The deterministic instruction set proposes retain, defer or exclude, while missing support and essential unknowns prevent retention.
 
-Completion freezes initial decisions. A differently named reviewer appends decisions and reasons, preserving the original assessment and review history. Manual quality scores require all candidate decisions to be reviewed. Agreement measures describe agreement, not correctness. The exact sponsor questions and unconfirmed architecture remain explicitly provisional in the starter material.
+Completion freezes initial decisions. A differently named reviewer appends decisions and reasons, preserving the original assessment and review history. Manual quality scores require all candidate decisions to be reviewed. Agreement measures describe agreement, not correctness. The starter cases use the seven questions on slide 15 of the sponsor's introductory brief. Later sponsor guidance makes ATT&CK mapping optional, so an analyst can say no mapping was used. Existing frozen cases retain their older questions; updated starter cases are added without overwriting them. The company's technical architecture remains unconfirmed.
 
 JSON, CSV and Markdown exports preserve provenance and decision context. The **MISP JSON** export requires a completed run, all candidate reviews, and the reviewed view. It contains reviewed retained findings only. Events are unpublished, organisation-only, with undefined threat severity; analytical attributes are non-IDS and correlation-disabled. Exporting contacts no MISP server. A human still decides whether and where to import or publish the event.
 
@@ -144,6 +152,8 @@ JSON, CSV and Markdown exports preserve provenance and decision context. The **M
 | `dist/app.js` | Interface, form workflows, import/export controls |
 | `dist/core.js` | Records, rules, immutable cases, review, comparison, interchange |
 | `dist/storage.js` | IndexedDB transactions and explicit memory fallback |
+| `dist/assistant.js` and `dist/assistant-worker.js` | Evidence-scoped prompts and local model generation in a browser worker |
+| `dist/vendor/webllm.js` | Bundled WebLLM runtime, built from `src/webllm-entry.js` |
 | `dist/seed.json` | Neutral starter sources, evidence, profiles and rules |
 | `dist/editorial.css` | Editorial layout, palette, responsive overrides and fonts |
 | `tests/` | Model parity, persistence, validation and interchange checks |
@@ -156,6 +166,6 @@ npm run check
 npm test
 ```
 
-The 65 automated tests cover exact outcomes from ten Python reference cases, independent runs, frozen-input integrity, retention safeguards, reviewer/measurement gates, file interoperability, CSV escaping, MISP identity/defaults, backups, and concurrent/failed storage saves. Browser verification additionally exercised a clearly marked synthetic case through import, assessment, completion, independent review, quality measurement and MISP download; reload persistence was checked. These are software checks, not validation of a real threat assessment.
+The automated tests cover outcomes from Python reference cases, independent runs, frozen-input integrity, retention safeguards, reviewer/measurement gates, file interoperability, CSV escaping, MISP identity/defaults, backups, storage failures and the assistant's context and streaming behavior. The assistant tests use a simulated model, so they do not validate the quality of a real model's answers. These are software checks, not validation of a real threat assessment.
 
-There are no runtime package or font-CDN requests. Font licenses are included in `dist/fonts/`.
+The ordinary workflow makes no runtime package or font-CDN requests. The optional AI feature downloads model weights and a model library on first use. Font licenses are in `dist/fonts/`; bundled AI dependency licenses are in `dist/vendor/licenses/`. Rebuild the bundled AI runtime after changing its dependencies with `npm run build:vendor`.

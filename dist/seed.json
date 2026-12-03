@@ -82,17 +82,17 @@
   ],
   "rules": [
     {
-      "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text.",
+      "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text. The seven questions reproduce slide 15 of the Project Zidane introductory brief. ATT&CK mappings remain optional under later sponsor guidance; state when no mapping is used.",
       "questions": [
-        "What happened in the reported campaign?",
-        "What behavior did the adversary carry out?",
-        "What access and dependencies did the behavior require?",
-        "Why could this matter to Zidane, given the documented profile?",
-        "What should Zidane do or ask next?",
-        "What assumptions and essential unknowns remain?",
-        "What evidence supports the assessment and how confident are we?"
+        "What happened?",
+        "Who or what was targeted?",
+        "What did the adversary actually do?",
+        "How would ATT&CK describe the key behaviors?",
+        "Why could this matter to Project Zidane?",
+        "What should the client do with this information?",
+        "How confident are you, and what do we still not know?"
       ],
-      "questions_confirmed": false,
+      "questions_confirmed": true,
       "require_translation_fields": true,
       "rules": [
         {
@@ -155,7 +155,7 @@
           "reason": "A general lesson needs a stronger explanation of its relevance to Zidane. Review or revise the assessment."
         }
       ],
-      "version": "1.1"
+      "version": "slide15-1"
     }
   ],
   "source": [
@@ -249,9 +249,9 @@
       ],
       "created_at": "2026-11-11T23:53:17.319715+00:00",
       "created_by": "Setup",
-      "fingerprint": "edde5e25700b810b93f1927e5191669f5ca1adea15db81fcbc5a33cf8f646dfa",
-      "id": "starter-sandworm-2",
-      "name": "Sandworm starter case",
+      "fingerprint": "4f1ea736b69227bec07dd01d0601c493a212965256236144faf7c54f71d9cb9f",
+      "id": "starter-sandworm-brief",
+      "name": "Sandworm starter case · sponsor questions",
       "profile": {
         "assets": [
           {
@@ -332,17 +332,17 @@
         "version": "1.1"
       },
       "ruleset": {
-        "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text.",
+        "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text. The seven questions reproduce slide 15 of the Project Zidane introductory brief. ATT&CK mappings remain optional under later sponsor guidance; state when no mapping is used.",
         "questions": [
-          "What happened in the reported campaign?",
-          "What behavior did the adversary carry out?",
-          "What access and dependencies did the behavior require?",
-          "Why could this matter to Zidane, given the documented profile?",
-          "What should Zidane do or ask next?",
-          "What assumptions and essential unknowns remain?",
-          "What evidence supports the assessment and how confident are we?"
+          "What happened?",
+          "Who or what was targeted?",
+          "What did the adversary actually do?",
+          "How would ATT&CK describe the key behaviors?",
+          "Why could this matter to Project Zidane?",
+          "What should the client do with this information?",
+          "How confident are you, and what do we still not know?"
         ],
-        "questions_confirmed": false,
+        "questions_confirmed": true,
         "require_translation_fields": true,
         "rules": [
           {
@@ -405,7 +405,7 @@
             "reason": "A general lesson needs a stronger explanation of its relevance to Zidane. Review or revise the assessment."
           }
         ],
-        "version": "1.1"
+        "version": "slide15-1"
       },
       "sources": {
         "mandiant-sandworm-2023": {
@@ -446,9 +446,9 @@
       ],
       "created_at": "2026-11-11T23:53:17.318386+00:00",
       "created_by": "Setup",
-      "fingerprint": "8c697ac5b174ca8dbbd40cb6a4aba7d4a14776241313bb23a488d1ca96059e62",
-      "id": "starter-volt-2",
-      "name": "Volt Typhoon starter case",
+      "fingerprint": "0583cedbfca0b3f3d453e0825a785e5c136d9b1a6399de16fbe72b9ec8be874f",
+      "id": "starter-volt-brief",
+      "name": "Volt Typhoon starter case · sponsor questions",
       "profile": {
         "assets": [
           {
@@ -529,17 +529,17 @@
         "version": "1.1"
       },
       "ruleset": {
-        "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text.",
+        "notes": "First matching enabled rule wins after mandatory evidence and retention checks. No finding quota. ATT&CK is optional. Rule conditions operate on explicit analyst fields, not keywords extracted from source text. The seven questions reproduce slide 15 of the Project Zidane introductory brief. ATT&CK mappings remain optional under later sponsor guidance; state when no mapping is used.",
         "questions": [
-          "What happened in the reported campaign?",
-          "What behavior did the adversary carry out?",
-          "What access and dependencies did the behavior require?",
-          "Why could this matter to Zidane, given the documented profile?",
-          "What should Zidane do or ask next?",
-          "What assumptions and essential unknowns remain?",
-          "What evidence supports the assessment and how confident are we?"
+          "What happened?",
+          "Who or what was targeted?",
+          "What did the adversary actually do?",
+          "How would ATT&CK describe the key behaviors?",
+          "Why could this matter to Project Zidane?",
+          "What should the client do with this information?",
+          "How confident are you, and what do we still not know?"
         ],
-        "questions_confirmed": false,
+        "questions_confirmed": true,
         "require_translation_fields": true,
         "rules": [
           {
@@ -602,7 +602,7 @@
             "reason": "A general lesson needs a stronger explanation of its relevance to Zidane. Review or revise the assessment."
           }
         ],
-        "version": "1.1"
+        "version": "slide15-1"
       },
       "sources": {
         "cisa-aa24-038a": {

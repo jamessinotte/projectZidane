@@ -1,5 +1,6 @@
 import * as C from './core.js';
 import {openStorage, memoryStorage, StaleWorkspaceError} from './storage.js';
+import {LocalAssistant, MODELS} from './assistant.js';
 
 const app = document.querySelector('#app');
 const pages = {overview:'Casebook',sources:'Source library',evidence:'Evidence intake',cases:'Frozen cases',analysis:'Analyst workspace',review:'Review queue',configuration:'Profile & rules',validation:'Validation',exports:'Exports & backup'};
@@ -48,6 +49,8 @@ const niceDate = value => { const date=new Date(value); return Number.isNaN(date
 
 let actor='James'; try{actor=localStorage.getItem('zidane-actor')||'James';}catch{}
 const ui={page:location.hash.slice(2) in pages?location.hash.slice(2):'overview',runId:null,candidateId:null,analysisTab:'assessment',reviewRunId:null,reviewCandidateId:null,reviewTab:'records',configTab:'profile',profileVersion:null,rulesVersion:null,evidenceCampaign:'all',leftRun:null,rightRun:null,exportRun:null,reviewedExport:false,modal:null,mobileMenu:false,imports:[]};
+const assistant = new LocalAssistant();
+const assistantState = {pending:false, status:'', result:null};
 let storage, envelope, state, busy=false, dirty=false, otherTab=false, toastTimer;
 const repo = () => new C.Repository(state);
 const records = kind => repo().list(kind);
@@ -126,6 +129,19 @@ function assessmentForm(record,b,c) {
  <section class="form-section"><div class="form-section-title"><span>03</span><h3>Confidence and uncertainty</h3></div><div class="form-grid"><div>${select('evidence_level','Evidence confidence',C.CONFIDENCE,a.evidence_confidence.level)}${field('evidence_confidence_reason','Explain the evidence confidence',a.evidence_confidence.reason,{rows:3})}</div><div>${select('relevance_level','Relevance confidence',C.CONFIDENCE,a.relevance_confidence.level)}${field('relevance_confidence_reason','Explain the relevance confidence',a.relevance_confidence.reason,{rows:3})}</div></div>${field('assumptions','Working assumptions',a.assumptions,{rows:3,placeholder:'Keep these separate from the report’s factual observations.'})}${field('unknowns','Unknowns and follow-up questions',a.unknowns,{rows:3})}${check('essential_unknowns','An essential evidence or company detail is still unknown',a.essential_unknowns)}</section>
  <details><summary>Optional mappings and analyst notes</summary><div class="details-content">${field('tags','Custom categories or tags',a.tags.join(', '),{placeholder:'Comma separated'})}${field('attack_ids','ATT&CK IDs · optional',a.attack_ids.join(', '),{placeholder:'T1078, T1059'})}${field('notes','Analyst notes',a.notes,{rows:3})}</div></details>${formFooter('Save assessment & apply filter','The filter checks explicit judgments. A reviewer still needs to verify the evidence.')}</form>`;
 }
+function assistantPanel(b,c,run) {
+ const result=assistantState.result;
+ const visible=result?.runId===run.id&&(result.scope==='case'||result.candidateId===c.id);
+ return `<section class="assistant-panel" data-run="${h(run.id)}" data-candidate="${h(c.id)}">
+  <div class="assistant-heading"><div><p class="section-index">Optional research aid</p><h2>Ask AI about the evidence</h2></div><span class="assistant-local">Runs on your device</span></div>
+  <p class="assistant-intro">Ask about this passage or the whole frozen case. The answer is a draft to check against the source; it will not change your assessment.</p>
+  <form data-form="assistant"><div class="form-grid">${select('assistant-scope','Evidence to use',[['passage','Selected passage'],['case','All passages in this case']],'passage')}${select('assistant-model','Local model',MODELS.map(m=>[m.id,m.label]),MODELS[0].id)}</div>
+  ${field('assistant-question','Your question','',{rows:3,required:true,placeholder:'For example: What could this behavior mean for Zidane, and what information is missing?'})}
+  <p class="assistant-note">The first use downloads model files. A compatible WebGPU browser is required. Your question and case details are processed in this browser.</p>
+  <div class="assistant-actions"><button type="submit" class="btn primary" ${assistantState.pending?'disabled':''}>${icon('compass')}Analyze evidence</button><span id="assistant-status" role="status" aria-live="polite">${h(assistantState.status)}</span></div></form>
+  <div id="assistant-result" class="assistant-result" ${visible?'':'hidden'}><div class="assistant-result-head"><strong>AI draft</strong><span id="assistant-result-meta">${visible?h(`${result.modelLabel} · ${result.ids.join(', ')}`):''}</span></div><p id="assistant-output">${visible?h(result.answer):''}</p><p class="assistant-note">Check every claim and source before using it. This draft is kept only for this browser session.</p>${btn('Download draft','download-assistant',`id="assistant-download" ${visible?'':'disabled'}`,'small','download')}</div>
+ </section>`;
+}
 function analysisPage() {
  const mine=ownRuns();if(!mine.some(r=>r.id===ui.runId))ui.runId=mine[0]?.id??null;
  let out=head('Independent analysis / your runs','Analyst workspace','Every run starts with blank judgments against a frozen case. Keep your decisions independent until the team is ready to compare them.',btn('Start a blank run','new-run','','primary','plus'));
@@ -136,9 +152,9 @@ function analysisPage() {
   if(!b.candidates.some(c=>c.id===ui.candidateId))ui.candidateId=b.candidates[0]?.id??null;
   if(!ui.candidateId)return out+`<section class="panel">${empty('This case has no candidate evidence','An empty result is valid. Document coverage and explicit unknowns in the summary.')}</section>`;
   const c=b.candidates.find(c=>c.id===ui.candidateId),a=run.assessments[c.id];
-  out+=`<div class="toolbar">${select('active-candidate','Candidate evidence',b.candidates.map(c=>[c.id,`${c.id} · ${c.title}`]),ui.candidateId,'data-change="candidate"')}${a?badge(a.evaluation.decision):badge('unassessed')}</div>${evidenceBox(c,b.sources[c.source_id])}${a?decisionBox(a.evaluation):''}<section class="panel">${done?`<div class="lock-note">${icon('lock')}Initial analysis is frozen. Reviewer decisions are recorded separately.</div>${readonlyAssessment(a)}`:assessmentForm(r,b,c)}</section>`;
+  out+=`<div class="toolbar">${select('active-candidate','Candidate evidence',b.candidates.map(c=>[c.id,`${c.id} · ${c.title}`]),ui.candidateId,'data-change="candidate"')}${a?badge(a.evaluation.decision):badge('unassessed')}</div>${evidenceBox(c,b.sources[c.source_id])}${assistantPanel(b,c,run)}${a?decisionBox(a.evaluation):''}<section class="panel">${done?`<div class="lock-note">${icon('lock')}Initial analysis is frozen. Reviewer decisions are recorded separately.</div>${readonlyAssessment(a)}`:assessmentForm(r,b,c)}</section>`;
  }else if(ui.analysisTab==='summary') {
-  out+=`${!b.ruleset.questions_confirmed?alert('These seven prompts are provisional. The supplied materials refer to the sponsor’s seven questions without providing their exact wording.','warning'):''}<section class="panel"><form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<fieldset ${done?'disabled':''}>${b.ruleset.questions.map((q,i)=>field(`q${i}`,`${i+1}. ${q}`,run.summary[String(i)]??'',{rows:3,placeholder:'Use supported findings. State Unknown and a useful follow-up question where necessary.'})).join('')}</fieldset>${done?'<p class="lock-note">Initial analyst answers are frozen. Changes to record decisions do not rewrite this summary.</p>':formFooter('Save campaign summary')}</form></section>`;
+  out+=`${!b.ruleset.questions_confirmed?alert('This older case uses draft questions. A new starter case includes the seven questions from slide 15 of the sponsor’s introductory brief.','warning'):''}<section class="panel"><form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<fieldset ${done?'disabled':''}>${b.ruleset.questions.map((q,i)=>field(`q${i}`,`${i+1}. ${q}`,run.summary[String(i)]??'',{rows:3,placeholder:i===3&&b.ruleset.questions_confirmed?'ATT&CK is optional; explain a mapping if used or state that none was applied.':'Use supported findings. State Unknown and a useful follow-up question where necessary.'})).join('')}</fieldset>${done?'<p class="lock-note">Initial analyst answers are frozen. Changes to record decisions do not rewrite this summary.</p>':formFooter('Save campaign summary')}</form></section>`;
  }else{
   const missing=b.candidates.filter(c=>!run.assessments[c.id]).length,unanswered=b.ruleset.questions.filter((_,i)=>!run.summary[String(i)]?.trim()).length;
   out+=`<section class="panel"><h2>${done?'Run completed':'Ready for independent review?'}</h2><p class="small">Completing a run preserves its initial decisions and summary. A different reviewer can append decisions and quality measurements.</p><div class="confirmation-summary"><div><strong>${missing}</strong><span>Candidates without an assessment</span></div><div><strong>${unanswered}</strong><span>Unanswered summary prompts</span></div></div>${done?`${alert(`Completed ${niceDate(run.completed_at)}. Active analysis time: ${run.elapsed_minutes} minutes.`)}${btn('Open exports','open-exports',`data-id="${h(run.id)}"`,'primary','download')}`:`<form data-form="complete">${hidden('run_id',run.id)}${hidden('revision',r.revision)}${field('elapsed_minutes','Active analysis time in minutes',run.elapsed_minutes??0,{type:'number',step:'0.5',required:true})}${formFooter('Complete & freeze run','All candidates and seven summary answers must be saved. Explicit unknowns are valid.','lock')}</form>`}</section>`;
@@ -239,9 +255,39 @@ function serializeAssessment(form) {
  a.relevance_confidence={level:fd.get('relevance_level'),reason:String(fd.get('relevance_confidence_reason')??'').trim()};a.essential_unknowns=fd.has('essential_unknowns');return a;
 }
 const splitList=value=>[...new Set(String(value??'').split(',').map(s=>s.trim()).filter(Boolean))];
+async function analyzeWithAssistant(form, values) {
+ if(assistantState.pending)return;
+ const panel=form.closest('.assistant-panel'),runId=panel.dataset.run,candidateId=panel.dataset.candidate;
+ const run=repo().get('run',runId).data,baseline=data('baseline',run.baseline_id);
+ const scope=values['assistant-scope'], ids=scope==='case'?baseline.candidates.map(c=>c.id):[candidateId];
+ const question=String(values['assistant-question']??'').trim(), model=values['assistant-model'];
+ const submit=form.querySelector('button[type="submit"]');
+ const matches=()=>{const current=document.querySelector('.assistant-panel');return current?.dataset.run===runId&&(scope==='case'||current.dataset.candidate===candidateId)?current:null;};
+ const showStatus=text=>{assistantState.status=text;const node=matches()?.querySelector('#assistant-status');if(node)node.textContent=text;};
+ const showText=text=>{const current=matches(),box=current?.querySelector('#assistant-result'),output=current?.querySelector('#assistant-output');if(box&&output){box.hidden=false;output.textContent=text;}};
+ assistantState.pending=true;assistantState.result=null;submit.disabled=true;showStatus('Preparing analysis…');
+ const downloadButton=panel.querySelector('#assistant-download');if(downloadButton)downloadButton.disabled=true;
+ const oldResult=panel.querySelector('#assistant-result');if(oldResult)oldResult.hidden=true;
+ try {
+  const answer=await assistant.ask({baseline,candidateIds:ids,question,model,onProgress:r=>showStatus(r.text||'Loading model…'),onText:showText});
+  const modelLabel=MODELS.find(m=>m.id===model)?.label??model;
+  assistantState.result={runId,candidateId,scope,ids,question,modelLabel,answer,caseName:baseline.name,fingerprint:baseline.fingerprint};
+  const meta=matches()?.querySelector('#assistant-result-meta');if(meta)meta.textContent=`${modelLabel} · ${ids.join(', ')}`;
+  const download=matches()?.querySelector('#assistant-download');if(download)download.disabled=false;
+  showText(answer);showStatus('Draft ready. Review it against the original reporting.');
+ } catch(error) {
+  const incomplete=matches()?.querySelector('#assistant-result');if(incomplete)incomplete.hidden=true;
+  showStatus('Analysis could not be completed.');
+  notify(error?.message||'The local model could not start. Check browser support and try again.',true);
+ } finally {
+  assistantState.pending=false;submit.disabled=false;
+  const current=matches()?.querySelector('button[type="submit"]');if(current)current.disabled=false;
+ }
+}
 document.addEventListener('submit',async event=>{
  const form=event.target.closest('form[data-form]');if(!form)return;event.preventDefault();if(busy)return;
  const values=Object.fromEntries(new FormData(form)),revision=Number(values.revision??0),kind=form.dataset.form;
+ if(kind==='assistant'){await analyzeWithAssistant(form,values);return;}
  if(!actor.trim()){notify('Enter your analyst or reviewer name before saving.',true);return;}
  if(kind==='paste-import'){try{stageImportFiles([{name:'Pasted JSON',payload:JSON.parse(values.json)}]);}catch(error){notify(error.message,true);}return;}
  try{
@@ -275,6 +321,7 @@ document.addEventListener('click',async event=>{
   if(action==='navigate')navigate(target.dataset.page);
   else if(action==='toggle-menu'){ui.mobileMenu=!ui.mobileMenu;document.querySelector('#workspace-navigation')?.classList.toggle('open',ui.mobileMenu);target.setAttribute('aria-expanded',String(ui.mobileMenu));}
   else if(action==='backup')backup();
+  else if(action==='download-assistant'&&assistantState.result){const r=assistantState.result;download('zidane_ai_draft.txt',`AI draft — check against the source\nCase: ${r.caseName}\nFingerprint: ${r.fingerprint}\nEvidence: ${r.ids.join(', ')}\nModel: ${r.modelLabel}\nQuestion: ${r.question}\n\n${r.answer}\n`,'text/plain;charset=utf-8');}
   else if(action==='goto-import'){navigate('exports');document.querySelector('#import-panel')?.scrollIntoView({block:'center',behavior:'smooth'});}
   else if(action==='open-run')navigate('analysis',{runId:id,analysisTab:'assessment',candidateId:null});
   else if(action==='open-exports')navigate('exports',{exportRun:id});
@@ -298,7 +345,7 @@ document.addEventListener('click',async event=>{
   }
  }catch(error){notify(error.message,true);}
 });
-document.addEventListener('input',event=>{if(event.target.closest('form[data-form]')){dirty=true;updateStorageStatus();}});
+document.addEventListener('input',event=>{const form=event.target.closest('form[data-form]');if(form&&form.dataset.form!=='assistant'){dirty=true;updateStorageStatus();}});
 document.addEventListener('change',async event=>{
  const target=event.target;if(busy)return;
  try{
@@ -343,6 +390,11 @@ async function boot(){
   try{storage=await openStorage();}catch{storage=memoryStorage();}
   envelope=await storage.load();
   if(!envelope){const response=await fetch(new URL('./seed.json',import.meta.url));if(!response.ok)throw new Error('Starter data could not be loaded. Refresh the page to try again.');const initial=C.seedWorkspace(await response.json());try{envelope=await storage.save(initial,0);}catch(error){if(error instanceof StaleWorkspaceError)envelope=await storage.load();else throw error;}}
+  else {
+   // Earlier cases remain untouched; add new starter cases when the brief is available.
+   try{const response=await fetch(new URL('./seed.json',import.meta.url));if(response.ok){const updated=C.clone(envelope.workspace);if(await C.addBriefStarterCases(updated,await response.json()))envelope=await storage.save(updated,envelope.revision);}}
+   catch(error){if(error instanceof StaleWorkspaceError)envelope=await storage.load();else console.warn('Could not add updated starter cases:',error);}
+  }
   state=envelope.workspace;render();
  }catch(error){app.innerHTML=`<div class="boot"><span class="boot-symbol">Z</span><h1>The workspace could not open</h1><p>${h(error.message)}</p><p>Refresh the page to try again. Existing browser data has not been cleared.</p></div>`;}
 }
