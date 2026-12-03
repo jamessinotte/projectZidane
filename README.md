@@ -8,8 +8,9 @@ Project Zidane is a browser-based workspace for reviewing cyber threat intellige
 
 1. Read **Project guide** for a plain-language explanation of the assignment. On **Start**, choose a starter or select **Create a case** and give it a name and a source URL.
 2. Open the source in a separate tab. Use **Add a passage** to save the report's words, their location, and your observation. Add more passages while the analysis is a draft. Adding evidence creates a new case snapshot; the earlier snapshots and saved assessments remain intact.
-3. In **Analyze**, move through **Report**, **Connection**, **Impact**, and **Decision** for each passage. Save progress at any step. Explain the evidence, possible connection, consequences, confidence, uncertainties, and your decision. MISP attributes and ATT&CK references are optional.
-4. Answer the seven questions under **Case summary**, then use **Finish** to freeze the initial decisions. A different analyst can use **Review** under More tools. Use **Export & backup** to download results or a workspace backup.
+3. In **Analyze**, move through **Report**, **Connection**, **Impact**, and **Decision** for each passage. Record a proposed solution and optional specific steps under Impact. Save progress at any step. MISP attributes and ATT&CK references are optional.
+4. Answer the seven questions under **Case summary**. **Your report** organizes the saved sources, answers, evidence, Zidane connection, proposed action, specific steps and unknowns. Print or save it as a PDF from the browser, or download a Markdown draft. It clearly labels incomplete and reviewed decisions.
+5. Use **Finish** to freeze the initial decisions. A different analyst can use **Review** under More tools. Use **Export & backup** to download detailed results or a workspace backup.
 
 Source intake, frozen cases, profile and rule editing, and run comparison are under **More tools**. These preserve the original inputs and support the team's validation plan.
 

@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../dist/core.js';
 import {VOLT_EXAMPLE} from '../dist/volt-example.js';
+import {clientReport,clientReportMarkdown} from '../dist/report.js';
 
 const read=async name=>JSON.parse(await readFile(new URL(name,import.meta.url),'utf8'));
 const training=await read('training.json'), parity=await read('python-parity.json'), pythonExport=await read('python-export.json'), pythonMisp=await read('python-misp.json');
@@ -125,6 +126,32 @@ test('CSV provenance cannot be overwritten by analyst fields',()=>{const {repo,b
 test('CSV formula content is escaped while JSON keeps original text',()=>{const {repo,b}=fixture(),r=completed(repo,b),bundle=C.buildBundle(repo,r.id);bundle.records[0].candidate.quote='=SUM(1,2)';assert.match(C.csvText(bundle),/"'=SUM\(1,2\)"/);assert.match(C.jsonText(bundle),/"quote": "=SUM\(1,2\)"/);});
 test('Unicode and multiline evidence survive JSON and CSV export',()=>{const {repo,b}=fixture(),r=completed(repo,b),bundle=C.buildBundle(repo,r.id);bundle.records[0].candidate.quote='“Evidence” — café, μ\nsecond line';const parsed=JSON.parse(C.jsonText(bundle));assert.equal(parsed.records[0].candidate.quote,bundle.records[0].candidate.quote);assert.ok(C.csvText(bundle).includes('“Evidence” — café, μ\nsecond line'));});
 test('Reports label frozen initial answers and absent validation',()=>{const {repo,b}=fixture(),r=completed(repo,b),report=C.markdownText(C.buildBundle(repo,r.id));assert.match(report,/Initial analyst campaign summary/);assert.match(report,/No campaign validation results are claimed/);assert.match(report,/provisional/);});
+test('A client report carries the analyst’s action details and clearly identifies review status',async()=>{
+  const {repo,b,state}=fixture();
+  let r=completed(repo,b,'Analyst A',{'TRAIN-01':{solution_specifics:'Ask the support team to list accounts and their permissions.'}});
+  let draft=clientReport(C.buildBundle(repo,r.id,true));
+  assert.match(draft.review,/No reviewer decisions/);
+  assert.equal(draft.findings[0].specifics,'Ask the support team to list accounts and their permissions.');
+  assert.match(clientReportMarkdown(draft),/Specific steps.*support team/);
+  assert.match(C.markdownText(C.buildBundle(repo,r.id)),/Action details.*support team/);
+  assert.match(C.csvText(C.buildBundle(repo,r.id)),/support team/);
+  r=reviewed(repo,r);
+  const bundle=C.buildBundle(repo,r.id,true),event=(await C.mispPayload(bundle)).Event;
+  assert.ok(event.Attribute.some(a=>a.value.includes('Ask the support team')));
+  r=C.reviewCandidate(repo,r.id,'TRAIN-01','exclude','The evidence needs reconsideration.','Reviewer',r.revision);
+  draft=clientReport(C.buildBundle(repo,r.id,true));
+  assert.equal(draft.summaryChanged,true);assert.equal(draft.findings[0].actionLabel,'Possible action or question');
+  assert.match(clientReportMarkdown(draft),/Recheck the initial case answers/);
+  await C.validateWorkspace(state);
+});
+test('A draft report labels an unfinished decision and does not claim a human review',()=>{
+ const state=C.seedWorkspace(seed),repo=new C.Repository(state),b=seed.baseline.find(item=>item.id==='starter-volt-slides');
+ let r=C.createRun(repo,b.id,'Draft','Analyst');
+ r=C.saveAssessment(repo,r.id,b.candidates[0].id,{...C.blankAssessment(),solution_specifics:'Ask for the access inventory.'},'Analyst',r.revision);
+ const report=clientReport(C.buildBundle(repo,r.id,true));
+ assert.equal(report.status,'Draft analysis');assert.equal(report.findings[0].decision,'Decision needed');
+ assert.match(report.review,/No reviewer decisions/);assert.match(clientReportMarkdown(report),/Ask for the access inventory/);
+});
 test('MISP requires completion, reviewed view and every reviewer decision',async()=>{const {repo,b}=fixture();const draft=C.createRun(repo,b.id,'Draft','A');await assert.rejects(C.mispPayload(C.buildBundle(repo,draft.id,true)));let r=completed(repo,b);await assert.rejects(C.mispPayload(C.buildBundle(repo,r.id)));r=C.reviewCandidate(repo,r.id,'TRAIN-01','retain','Synthetic approval.','Reviewer',r.revision);await assert.rejects(C.mispPayload(C.buildBundle(repo,r.id,true)));});
 test('MISP emits only reviewed retained findings, with private unpublished defaults',async()=>{const {repo,b}=fixture(),r=reviewed(repo,completed(repo,b)),event=(await C.mispPayload(C.buildBundle(repo,r.id,true))).Event;assert.equal(event.distribution,'0');assert.equal(event.published,false);assert.equal(event.analysis,'1');assert.equal(event.threat_level_id,'4');assert.ok(event.Attribute.every(a=>!a.to_ids&&a.disable_correlation&&a.distribution==='5'));const all=event.Attribute.map(a=>a.value).join('\n');assert.ok(all.includes('[TRAIN-01]'));assert.ok(!all.includes('[TRAIN-02]'));assert.ok(!all.includes('[TRAIN-03]'));assert.ok(all.includes('Source evidence: original passage'));assert.ok(all.includes('Analyst judgment: possible Zidane pathway'));});
 test('MISP attributes are validated, saved and exported only for reviewed retained findings',async()=>{

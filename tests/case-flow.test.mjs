@@ -47,6 +47,8 @@ test('Create a case, open its source, assess multiple passages and reopen the wo
     const assessment=document.querySelector('form[data-form=assessment]');
     assessment.querySelector('[name=misp_type]').value='domain';
     assessment.querySelector('[name=misp_value]').value='example.org';
+    assessment.querySelector('[name=next_step]').value='Review supplier access.';
+    assessment.querySelector('[name=solution_specifics]').value='Ask the support team to list their accounts.';
     assessment.querySelector('[name=analyst_decision]').value='defer';
     assessment.querySelector('[name=decision_reason]').value='The company connection needs review.';
     assessment.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
@@ -55,6 +57,14 @@ test('Create a case, open its source, assess multiple passages and reopen the wo
     assert.equal(document.querySelector('[name=misp_value]').value,'example.org');
     assert.equal(document.querySelector('[name=analyst_decision]').value,'defer');
     assert.match(document.querySelector('.decision-box').textContent,/The company connection needs review/);
+    document.querySelector('[data-tab=report]').click();
+    assert.match(document.querySelector('.report-finding').textContent,/Review supplier access/);
+    assert.match(document.querySelector('.report-finding').textContent,/Ask the support team to list their accounts/);
+    assert.match(document.querySelector('.report-finding').textContent,/Deferred/);
+    assert.match(document.querySelector('.report-heading').textContent,/No reviewer decisions/);
+    let printed=false;window.print=()=>{printed=true;};document.querySelector('[data-action=print-client-report]').click();assert.equal(printed,true);
+    assert.ok(document.querySelector('[data-action=download-client-report]'));
+    document.querySelector('[data-tab=assessment]').click();
     const selector=document.querySelector('[data-change=candidate]');selector.value=selector.options[1].value;selector.dispatchEvent(new window.Event('change',{bubbles:true}));
     assert.match(document.querySelector('.evidence-box').textContent,/A second cited passage/);
     dom.window.close();
@@ -64,6 +74,7 @@ test('Create a case, open its source, assess multiple passages and reopen the wo
     assert.match(document.querySelector('.progress-area').textContent,/1 \/ 2 passages started/);
     assert.equal(document.querySelector('[name=misp_type]').value,'domain');
     assert.equal(document.querySelector('[name=misp_value]').value,'example.org');
+    assert.equal(document.querySelector('[name=solution_specifics]').value,'Ask the support team to list their accounts.');
     document.querySelector('[data-nav=example]').click();
     assert.equal(document.querySelectorAll('.example-finding').length,4);
     assert.match(document.querySelector('.example-review').textContent,/not received an independent human review/i);
