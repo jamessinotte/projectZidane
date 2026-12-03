@@ -67,6 +67,32 @@ test('browser workflow handles unsupported AI and a pending request across passa
     assert.match(document.querySelector('#assistant-output').textContent,/selected passage/);
     assert.equal(document.querySelector('#assistant-result').hidden,false);
     assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 assessed/);
+
+    // Declining to leave must keep the unsaved assessment and restore the selection.
+    const note=document.querySelector('[name=evidence_reason]');
+    note.value='Unsaved analyst notes';
+    note.dispatchEvent(new window.Event('input',{bubbles:true}));
+    window.confirm=()=>false;
+    const selector=document.querySelector('[data-change=candidate]');
+    const original=selector.value;
+    selector.value=selector.options[1].value;
+    selector.dispatchEvent(new window.Event('change',{bubbles:true}));
+    assert.equal(document.querySelector('[data-change=candidate]').value,original);
+    assert.equal(document.querySelector('[name=evidence_reason]').value,'Unsaved analyst notes');
+    assert.match(document.querySelector('#save-status').textContent,/Unsaved form changes/);
+
+    // Selecting an import must also respect unsaved pasted text.
+    window.confirm=()=>true;
+    document.querySelector('[data-nav=exports]').click();
+    const pasted=document.querySelector('form[data-form=paste-import] textarea');
+    pasted.value='Unfinished JSON';
+    pasted.dispatchEvent(new window.Event('input',{bubbles:true}));
+    window.confirm=()=>false;
+    const upload=document.querySelector('#import-files');
+    Object.defineProperty(upload,'files',{configurable:true,value:[{size:2,text:async()=>'{ }'}]});
+    upload.dispatchEvent(new window.Event('change',{bubbles:true}));
+    assert.equal(document.querySelector('form[data-form=paste-import] textarea').value,'Unfinished JSON');
+    assert.match(document.querySelector('#save-status').textContent,/Unsaved form changes/);
   } finally {
     LocalAssistant.prototype.ask=originalAsk;
     dom.window.close();

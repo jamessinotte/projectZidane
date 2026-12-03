@@ -51,10 +51,17 @@ test('local assistant streams an answer and reuses its model without saving judg
 test('local assistant reports a failed load and can be retried', async () => {
   let attempts=0;
   const assistant=new LocalAssistant(async()=>{
-    if(++attempts===1)throw new Error('Model unavailable');
+    if(++attempts===1)throw 'Model unavailable';
     return {worker:{terminate(){}},engine:{chat:{completions:{async create(){return (async function*(){yield {choices:[{delta:{content:'Try again.'}}]};})();}}}}};
   });
   const args={baseline,candidateIds:[baseline.candidates[0].id],question:'Question?',model:MODELS[0].id};
-  await assert.rejects(assistant.ask(args),/Model unavailable/);
+  await assert.rejects(assistant.ask(args),error=>error instanceof Error && /Model unavailable/.test(error.message));
   assert.equal(await assistant.ask(args),'Try again.');
+});
+
+
+test('local assistant explains when the worker cannot find a compatible GPU', async () => {
+  const assistant=new LocalAssistant(async()=>{throw 'Error: Unable to find a compatible GPU. More details.';});
+  const args={baseline,candidateIds:[baseline.candidates[0].id],question:'Question?',model:MODELS[0].id};
+  await assert.rejects(assistant.ask(args),/No compatible GPU was found.*WebGPU/);
 });

@@ -94,6 +94,15 @@ export class LocalAssistant {
       }
       if (!answer.trim()) throw new Error('The model returned an empty answer. Try a shorter question or passage.');
       return answer.trim();
+    } catch (error) {
+      // WebLLM's worker sends failures as strings, rather than Error objects.
+      // Preserve the useful reason so the interface can explain what failed.
+      if (error instanceof Error) throw error;
+      const message = typeof error === 'string' ? error.trim() : error?.message;
+      if (message && /unable to find a compatible gpu/i.test(message)) {
+        throw new Error('No compatible GPU was found. Enable WebGPU and hardware acceleration, or try another supported device.');
+      }
+      throw new Error(message ? String(message).slice(0, 500) : 'The local model could not start. Check browser support and model downloads.');
     } finally {
       this.running = false;
     }

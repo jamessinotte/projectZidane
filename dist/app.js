@@ -362,14 +362,15 @@ document.addEventListener('change',async event=>{
    actor=next;try{localStorage.setItem('zidane-actor',actor);}catch{}dirty=false;ui.runId=null;ui.reviewRunId=null;render();return;
   }
   if(target.id==='import-files'){
-   const selected=[...target.files];if(!selected.length)return;
+   const selected=[...target.files];if(!selected.length)return;if(!allowLeave()){target.value='';return;}
    const imported=[];for(const file of selected){if(file.size>50*1024*1024)throw new Error('Choose JSON files no larger than 50 MB.');const payload=JSON.parse(await file.text());if(!['zidane.frontend.workspace.v1','zidane.case.v1','zidane.run.v1'].includes(payload.schema))throw new Error(`${file.name} is not a supported Zidane workspace, case or analysis export.`);imported.push({name:file.name,payload});}
    if(imported.some(f=>f.payload.schema==='zidane.frontend.workspace.v1')&&imported.length>1)throw new Error('Restore one complete workspace backup at a time. Case and analysis files can be imported together.');
    stageImportFiles(imported);return;
   }
   if(target.name==='reviewed_view'){if(!allowLeave()){target.checked=ui.reviewedExport;return;}ui.reviewedExport=target.checked;render();return;}
-  const change=target.dataset.change;if(!change)return;if(!allowLeave()){render();return;}dirty=false;
+  const change=target.dataset.change;if(!change)return;
   const map={'active-run':'runId','candidate':'candidateId','review-run':'reviewRunId','review-candidate':'reviewCandidateId','profile-version':'profileVersion','rules-version':'rulesVersion','campaign':'evidenceCampaign','compare-left':'leftRun','compare-right':'rightRun','export-run':'exportRun'};
+  if(!allowLeave()){if(map[change]&&ui[map[change]]!=null)target.value=ui[map[change]];return;}dirty=false;
   if(map[change])ui[map[change]]=target.value;
   if(change==='active-run')ui.candidateId=null;if(change==='review-run')ui.reviewCandidateId=null;if(change==='compare-left')ui.rightRun=null;render();
  }catch(error){notify(error.message,true);}
