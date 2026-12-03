@@ -5,6 +5,8 @@ export const RELEVANCE = ['directly relevant', 'strongly analogous', 'generally 
 export const CONFIDENCE = ['unassessed', 'low', 'medium', 'high'];
 export const CONNECTIONS = ['unknown', 'established', 'analogous', 'none'];
 export const EVIDENCE = ['unchecked', 'supports', 'unclear', 'unsupported'];
+// A small, explicit subset of MISP's category/type combinations.
+export const MISP_TYPES = {'domain':'External analysis', 'ip-src':'External analysis', 'ip-dst':'External analysis', 'url':'External analysis', 'sha256':'External analysis', 'filename':'External analysis', 'text':'External analysis'};
 export const CAUSES = ['interface', 'unclear source', 'missing Zidane information', 'unclear rule', 'reasonable difference in judgment'];
 export const KINDS = ['profile', 'rules', 'source', 'candidate', 'baseline', 'run', 'disagreement'];
 const SCALARS = new Set(['relevance', 'connection_status', 'evidence_confidence.level', 'relevance_confidence.level']);
@@ -44,7 +46,7 @@ export function blankAssessment() {
     targetable_function: '', defensive_requirement: '', intelligence_requirement: '', assumptions: '', unknowns: '',
     essential_unknowns: true, relevance: 'generally instructive',
     evidence_confidence: {level: 'unassessed', reason: ''}, relevance_confidence: {level: 'unassessed', reason: ''},
-    tags: [], attack_ids: [], notes: '',
+    tags: [], attack_ids: [], notes: '', misp_type: '', misp_value: '',
   };
 }
 export function mergedAssessment(value = {}) {
@@ -99,6 +101,24 @@ export function validateAssessment(a) {
   for (const field of ['evidence_confidence', 'relevance_confidence']) requireThat(object(a[field]) && CONFIDENCE.includes(a[field].level) && text(a[field].reason), `Invalid ${field}.`);
   requireThat(typeof a.essential_unknowns === 'boolean', 'essential_unknowns must be true or false.');
   for (const key of Object.keys(blankAssessment()).filter(k => typeof blankAssessment()[k] === 'string' && !['evidence_status', 'connection_status', 'relevance'].includes(k))) requireThat(text(a[key]), `${key} must be text.`);
+  requireThat(Boolean(a.misp_type) === Boolean(a.misp_value.trim()), 'Choose both a MISP attribute type and a value, or leave both empty.');
+  if (a.misp_type) {
+    requireThat(own(MISP_TYPES, a.misp_type), 'Choose a supported MISP attribute type.');
+    const value = a.misp_value.trim();
+    if (a.misp_type === 'sha256') requireThat(/^[a-f0-9]{64}$/i.test(value), 'A SHA-256 value must contain exactly 64 hexadecimal characters.');
+    if (a.misp_type === 'url') requireThat(validUrl(value), 'A URL attribute must be a valid HTTP or HTTPS URL.');
+    if (a.misp_type === 'domain') {
+      let valid = false;
+      try { const u = new URL(`https://${value}/`); valid = !/[\s/@:?#]/.test(value) && u.hostname.includes('.'); } catch {}
+      requireThat(valid, 'Enter a domain such as example.org, without a URL path.');
+    }
+    if (['ip-src','ip-dst'].includes(a.misp_type)) {
+      const parts = value.split('.');
+      let valid = parts.length === 4 && parts.every(p => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+      if (value.includes(':')) { try { const u = new URL(`http://[${value}]/`); valid = u.hostname.startsWith('['); } catch { valid = false; } }
+      requireThat(valid, 'Enter a valid IPv4 or IPv6 address.');
+    }
+  }
 }
 export function retentionIssues(candidate, assessment, profile, sources, requireTranslation = false) {
   const a = mergedAssessment(assessment), issues = [], source = own(sources, candidate.source_id) ? sources[candidate.source_id] : null;
@@ -174,9 +194,16 @@ export class Repository {
 }
 export function saveProfile(repo, profile, actor) { validateProfile(profile); return repo.save('profile', profile.version, profile, actor, 'profile.version.created', 0, true); }
 export function saveRules(repo, rules, actor) { validateRules(rules); validateQuestions(rules.questions); requireThat(typeof (rules.questions_confirmed ?? false) === 'boolean', 'questions_confirmed must be true or false.'); return repo.save('rules', rules.version, rules, actor, 'rules.version.created', 0, true); }
-export async function freezeCase(repo, campaign, name, profileVersion, ruleVersion, actor) {
+export async function freezeCase(repo, campaign, name, profileVersion, ruleVersion, actor, candidateIds = null) {
   requireThat(present(campaign) && present(name), 'A case name and campaign are required.');
-  const candidates = repo.list('candidate').map(r => r.data).filter(c => c.campaign === campaign).sort((a, b) => a.id.localeCompare(b.id));
+  let candidates;
+  if (candidateIds === null) candidates = repo.list('candidate').map(r => r.data).filter(c => c.campaign === campaign);
+  else {
+    requireThat(Array.isArray(candidateIds) && new Set(candidateIds).size === candidateIds.length, 'Choose each passage only once.');
+    candidates = candidateIds.map(id => repo.get('candidate', id).data);
+    requireThat(candidates.every(c => c.campaign === campaign), 'Each passage must belong to this campaign.');
+  }
+  if (candidateIds === null) candidates.sort((a, b) => a.id.localeCompare(b.id));
   const sources = Object.fromEntries(repo.list('source').filter(r => candidates.some(c => c.source_id === r.id)).map(r => [r.id, r.data]));
   requireThat(candidates.every(c => own(sources, c.source_id)), 'Every candidate must reference a registered source.');
   const profile = repo.get('profile', profileVersion).data, ruleset = repo.get('rules', ruleVersion).data;
@@ -184,6 +211,27 @@ export async function freezeCase(repo, campaign, name, profileVersion, ruleVersi
   const inputs = {campaign, profile, ruleset, sources, candidates};
   const baseline = {id: newId('case'), name: name.trim(), created_at: now(), created_by: actor, fingerprint: await fingerprint(inputs), ...inputs};
   return repo.save('baseline', baseline.id, baseline, actor, 'case.frozen', 0, true);
+}
+export async function createCaseFromReport(repo, input, actor) {
+  requireThat(object(input) && present(input.name) && validUrl(input.url), 'Enter a case name and a valid HTTP or HTTPS source link.');
+  requireThat(Array.isArray(input.passages) && input.passages.length > 0, 'Add at least one source passage.');
+  for (const p of input.passages) {
+    requireThat(object(p) && present(p.quote) && present(p.observation), 'Each passage needs the report’s words and an observation.');
+    for (const k of ['title','location']) requireThat(text(p[k] ?? ''), `Passage ${k} must be text.`);
+  }
+  // Validate versions before adding any records. The UI commits this in one browser transaction.
+  validateProfile(repo.get('profile', input.profileVersion).data);
+  const rules = repo.get('rules', input.ruleVersion).data; validateRules(rules); validateQuestions(rules.questions);
+  const campaign = input.name.trim(), sourceId = newId('source');
+  const source = {id:sourceId, title:(input.sourceTitle ?? '').trim() || campaign, publisher:(input.publisher ?? '').trim() || 'Not supplied', published:(input.published ?? '').trim() || 'Unknown', url:input.url.trim(), coverage:'partial', coverage_notes:'Only the passages entered here are captured; full report coverage is not established.', synthetic:false};
+  repo.save('source', sourceId, source, actor, 'source.saved');
+  const ids = input.passages.map((p, index) => {
+    const id = newId('candidate');
+    const candidate = {id, campaign, title:(p.title ?? '').trim() || `Passage ${index+1}`, source_id:sourceId, source_location:(p.location || '').trim(), quote:p.quote.trim(), observation:p.observation.trim(), preparer_notes:''};
+    repo.save('candidate', id, candidate, actor, 'candidate.saved');
+    return id;
+  });
+  return freezeCase(repo, campaign, campaign, input.profileVersion, input.ruleVersion, actor, ids);
 }
 export function createRun(repo, baselineId, name, analyst) {
   const baseline = repo.get('baseline', baselineId).data;
@@ -356,7 +404,7 @@ export function markdownText(bundle) {
     for (const item of items) {
       const c = item.candidate, s = item.source, a = item.assessment ?? {};
       out.push(`### ${c.id} — ${mdSafe(c.title)}`, '', '**Source evidence**', '', `${mdSafe(s.title)} · ${mdSafe(c.source_location)}`, '', mdSafe(s.url), '', ...c.quote.split('\n').map(line => `> ${mdSafe(line)}`), '', `Reported observation: ${mdSafe(c.observation)}`, '', '**Analyst judgment**', '');
-      for (const [key, label] of [['required_access','Required access'],['profile_asset_ids','Profile entries'],['connection_reason','Profile connection'],['zidane_pathway','Possible Zidane pathway'],['targetable_function','Targetable function'],['consequence','Possible consequence'],['next_step','Action or question'],['defensive_requirement','Defensive requirement'],['intelligence_requirement','Intelligence requirement'],['assumptions','Assumptions'],['unknowns','Unknowns'],['relevance','Relevance'],['evidence_reason','Source support explanation'],['evidence_confidence','Evidence confidence'],['relevance_confidence','Relevance confidence'],['attack_ids','Optional ATT&CK IDs']]) {
+      for (const [key, label] of [['required_access','Required access'],['profile_asset_ids','Profile entries'],['connection_reason','Profile connection'],['zidane_pathway','Possible Zidane pathway'],['targetable_function','Targetable function'],['consequence','Possible consequence'],['next_step','Action or question'],['defensive_requirement','Defensive requirement'],['intelligence_requirement','Intelligence requirement'],['assumptions','Assumptions'],['unknowns','Unknowns'],['relevance','Relevance'],['evidence_reason','Source support explanation'],['evidence_confidence','Evidence confidence'],['relevance_confidence','Relevance confidence'],['misp_type','MISP attribute type'],['misp_value','MISP attribute value'],['attack_ids','Optional ATT&CK IDs']]) {
         let value = a[key]; if (object(value)) value = `${value.level} — ${value.reason}`; if (Array.isArray(value)) value = value.join(', ');
         out.push(`${label}: ${mdSafe(value || 'Not recorded.')}`, '');
       }
@@ -408,6 +456,10 @@ export async function mispPayload(bundle) {
     await attribute('source-location', 'Source evidence: reference and location', {source_id: c.source_id, location: c.source_location}, c.id);
     await attribute('quote', 'Source evidence: original passage', c.quote, c.id);
     await attribute('observation', 'Source evidence: reported observation', c.observation, c.id);
+    if (a.misp_type || a.misp_value) {
+      const checked = mergedAssessment(a); validateAssessment(checked);
+      attributes.push({uuid:await uuid5(eventId, `${c.id}:misp-attribute`), category:MISP_TYPES[checked.misp_type], type:checked.misp_type, value:checked.misp_value.trim(), comment:`${c.id} | Analyst-entered attribute; verify against the cited source.`, to_ids:false, distribution:'5', timestamp:stamp, disable_correlation:true});
+    }
     for (const [key, label] of Object.entries(labels)) await attribute(key, label, a[key], c.id);
     await attribute('profile', 'Frozen supporting profile entries', b.profile.assets.filter(p => a.profile_asset_ids.includes(p.id)), c.id);
     await attribute('decision', 'Review decision and history', {initial: i.initial_evaluation, review_history: i.review_history}, c.id);

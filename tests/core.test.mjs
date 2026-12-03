@@ -22,6 +22,26 @@ test('Prototype-pollution IDs are rejected',()=>{const {repo}=fixture();for(cons
 test('Non-finite records cannot be serialized silently',()=>{const {repo}=fixture();assert.throws(()=>repo.save('source','bad',{n:NaN},'A','test'));assert.throws(()=>repo.save('source','bad',{n:Infinity},'A','test'));});
 test('Saved record copies cannot be mutated outside a transaction',()=>{const {repo}=fixture();const r=repo.get('source','synthetic-source');r.data.title='Changed only in memory';assert.notEqual(repo.get('source',r.id).data.title,r.data.title);});
 test('Frozen inputs survive subsequent evidence edits',async()=>{const {repo,b}=fixture();const frozen=await C.freezeCase(repo,b.campaign,'Frozen test',b.profile.version,b.ruleset.version,'Preparer');const source=repo.get('source','synthetic-source');source.data.title='Changed later';repo.save('source',source.id,source.data,'Editor','source.saved',source.revision);assert.equal(repo.get('baseline',frozen.id).data.sources['synthetic-source'].title,'Invented training incident');});
+test('A report can create an isolated case with several passages and a usable analysis',async()=>{
+  const {repo,b}=fixture();
+  const input={name:b.campaign,url:'https://example.org/report',sourceTitle:'Example report',publisher:'',published:'',profileVersion:b.profile.version,ruleVersion:b.ruleset.version,passages:[{title:'First',quote:'First cited passage.',observation:'First reported behavior.',location:'Section 1'},{title:'Second',quote:'Second cited passage.',observation:'Second reported behavior.',location:'Section 2'}]};
+  const made=await C.createCaseFromReport(repo,input,'Analyst');
+  assert.deepEqual(made.data.candidates.map(c=>c.title),['First','Second']);
+  assert.equal(Object.values(made.data.sources)[0].publisher,'Not supplied');
+  assert.equal(Object.values(made.data.sources)[0].url,input.url);
+  assert.equal(made.data.candidates.length,2); // Same campaign name must not pull in existing records.
+  await C.validateBaseline(made.data);
+  const run=C.createRun(repo,made.id,'New analysis','Analyst');
+  assert.deepEqual(run.data.assessments,{});
+  assert.equal((await C.validateWorkspace(repo.state)),true);
+  const copy=new C.Repository(C.emptyWorkspace());await C.importInterchange(copy,C.caseInterchange(made.data),'Importer');
+  assert.deepEqual(copy.get('baseline',made.id).data.candidates,made.data.candidates);
+  const before=repo.state.audit.length;
+  await assert.rejects(C.createCaseFromReport(repo,{...input,passages:[]},'Analyst'),/at least one/);
+  await assert.rejects(C.createCaseFromReport(repo,{...input,url:'javascript:alert(1)'},'Analyst'),/valid HTTP/);
+  await assert.rejects(C.createCaseFromReport(repo,{...input,passages:[{title:'',location:'',quote:'',observation:'No evidence'}]},'Analyst'),/report’s words/);
+  assert.equal(repo.state.audit.length,before);
+});
 test('Independent runs start without another analyst’s decisions',()=>{const {repo,b}=fixture();completed(repo,b,'A');const other=C.createRun(repo,b.id,'Independent B','B');assert.deepEqual(other.data.assessments,{});});
 test('Draft save evaluates gaps without inventing source support',()=>{const {repo,b}=fixture();let r=C.createRun(repo,b.id,'Draft','A');r=C.saveAssessment(repo,r.id,b.candidates[0].id,C.blankAssessment(),'A',r.revision);assert.equal(r.data.assessments[b.candidates[0].id].evaluation.decision,'defer');});
 test('Run completion requires every candidate and seven answers',()=>{const {repo,b}=fixture();let r=C.createRun(repo,b.id,'Draft','A');assert.throws(()=>C.completeRun(repo,r.id,2,'A',r.revision));for(const c of b.candidates)r=C.saveAssessment(repo,r.id,c.id,training.assessment,'A',r.revision);assert.throws(()=>C.completeRun(repo,r.id,2,'A',r.revision));});
@@ -45,6 +65,20 @@ test('Unicode and multiline evidence survive JSON and CSV export',()=>{const {re
 test('Reports label frozen initial answers and absent validation',()=>{const {repo,b}=fixture(),r=completed(repo,b),report=C.markdownText(C.buildBundle(repo,r.id));assert.match(report,/Initial analyst campaign summary/);assert.match(report,/No campaign validation results are claimed/);assert.match(report,/provisional/);});
 test('MISP requires completion, reviewed view and every reviewer decision',async()=>{const {repo,b}=fixture();const draft=C.createRun(repo,b.id,'Draft','A');await assert.rejects(C.mispPayload(C.buildBundle(repo,draft.id,true)));let r=completed(repo,b);await assert.rejects(C.mispPayload(C.buildBundle(repo,r.id)));r=C.reviewCandidate(repo,r.id,'TRAIN-01','retain','Synthetic approval.','Reviewer',r.revision);await assert.rejects(C.mispPayload(C.buildBundle(repo,r.id,true)));});
 test('MISP emits only reviewed retained findings, with private unpublished defaults',async()=>{const {repo,b}=fixture(),r=reviewed(repo,completed(repo,b)),event=(await C.mispPayload(C.buildBundle(repo,r.id,true))).Event;assert.equal(event.distribution,'0');assert.equal(event.published,false);assert.equal(event.analysis,'1');assert.equal(event.threat_level_id,'4');assert.ok(event.Attribute.every(a=>!a.to_ids&&a.disable_correlation&&a.distribution==='5'));const all=event.Attribute.map(a=>a.value).join('\n');assert.ok(all.includes('[TRAIN-01]'));assert.ok(!all.includes('[TRAIN-02]'));assert.ok(!all.includes('[TRAIN-03]'));assert.ok(all.includes('Source evidence: original passage'));assert.ok(all.includes('Analyst judgment: possible Zidane pathway'));});
+test('MISP attributes are validated, saved and exported only for reviewed retained findings',async()=>{
+  const {repo,b}=fixture();
+  let run=C.createRun(repo,b.id,'Indicator test','Analyst A');
+  assert.throws(()=>C.saveAssessment(repo,run.id,'TRAIN-01',{...training.assessment,misp_type:'domain',misp_value:''},'Analyst A',run.revision),/both/);
+  assert.throws(()=>C.saveAssessment(repo,run.id,'TRAIN-01',{...training.assessment,misp_type:'sha256',misp_value:'123'},'Analyst A',run.revision),/64 hexadecimal/);
+  assert.throws(()=>C.saveAssessment(repo,run.id,'TRAIN-01',{...training.assessment,misp_type:'ip-dst',misp_value:'999.2.3.4'},'Analyst A',run.revision),/valid IPv4 or IPv6/);
+  run=reviewed(repo,completed(repo,b,'Analyst A',{'TRAIN-01':{misp_type:'domain',misp_value:'example.org'},'TRAIN-02':{misp_type:'filename',misp_value:'deferred.exe'}}));
+  const bundle=C.buildBundle(repo,run.id,true),event=(await C.mispPayload(bundle)).Event;
+  const attribute=event.Attribute.find(a=>a.type==='domain'&&a.value==='example.org');
+  assert.equal(attribute.category,'External analysis');assert.equal(attribute.to_ids,false);assert.equal(attribute.disable_correlation,true);
+  assert.ok(!event.Attribute.some(a=>a.value==='deferred.exe'));
+  assert.match(C.csvText(bundle),/example\.org/);assert.match(C.markdownText(bundle),/MISP attribute value: example\.org/);
+  await C.validateWorkspace(repo.state);
+});
 test('Repeated MISP exports keep stable unique identifiers',async()=>{const {repo,b}=fixture(),r=reviewed(repo,completed(repo,b)),bundle=C.buildBundle(repo,r.id,true);const a=await C.mispPayload(bundle),d=await C.mispPayload(bundle);assert.deepEqual(a,d);const ids=a.Event.Attribute.map(a=>a.uuid);assert.equal(ids.length,new Set(ids).size);assert.equal(a.Event.attribute_count,String(ids.length));});
 test('Reviewer-removed findings are never shared through MISP',async()=>{const {repo,b}=fixture();let r=reviewed(repo,completed(repo,b));r=C.reviewCandidate(repo,r.id,'TRAIN-01','exclude','Removed after review.','Reviewer',r.revision);await assert.rejects(C.mispPayload(C.buildBundle(repo,r.id,true)),/no reviewed retained findings/);});
 test('MISP independently rechecks retention conditions',async()=>{const {repo,b}=fixture(),r=reviewed(repo,completed(repo,b)),bundle=C.buildBundle(repo,r.id,true);bundle.records[0].assessment.profile_asset_ids=['training-ot'];await assert.rejects(C.mispPayload(bundle),/does not meet/);});

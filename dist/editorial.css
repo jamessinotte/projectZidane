@@ -215,11 +215,21 @@ summary{font-size:.875rem;color:#32687f;font-weight:600}
 .dialog-head{background:#f5f9fb;border-bottom:1px solid #d9e6eb}
 .dialog-head h2{font-size:1.2rem}
 .dialog-body p{font-size:.9375rem;color:#607681}
+.source-preview[hidden]{display:none}
+.source-preview{margin:-2px 0 16px}
+.case-passage{min-width:0;margin:15px 0;padding:17px;border:1px solid #d5e6ee;background:#f8fcfe}
+.case-passage legend{padding:0 6px;color:#27566d;font-weight:650}
+.case-passage .field:last-child{margin-bottom:0}
+.case-optional{margin:16px 0;padding:13px 15px;border:1px solid #dce8ee;background:#fbfdfe}
+.case-optional>summary{cursor:pointer}
+.case-optional .details-content{padding-top:13px}
+.dialog-body form[data-form="create-case"]>h3{margin:23px 0 8px;padding-top:18px;border-top:1px solid #e0ebf0}
+.dialog-body form[data-form="create-case"]>h3:first-child{margin-top:0;padding-top:0;border-top:0}
 .boot{color:#3a6175}.boot-symbol{background:#1c526d;border-radius:3px;color:#fff}
 @media(max-width:1250px){.overview-layout{grid-template-columns:minmax(0,1fr) 250px}.content{padding-left:28px;padding-right:28px}.workspace-topbar{padding-left:28px;padding-right:28px}.analysis-workbench{grid-template-columns:1fr}.assistant-panel .form-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:900px){.app-sidebar{display:contents}.sidebar-brand{display:none}.workspace-navigation{display:none}.workspace-navigation.open{display:flex;position:fixed;top:64px;left:0;bottom:0;width:min(300px,85vw);z-index:100;background:#e5f5fd;box-shadow:10px 0 30px #17455f24}.workspace-topbar{position:sticky;top:0;z-index:90;min-height:64px;padding:0 20px}.mobile-menu{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;margin-left:-8px;border:0;background:transparent;color:#2d637d}.mobile-menu svg{width:20px;height:20px}.content{padding:28px 22px}.overview-layout{grid-template-columns:minmax(0,1fr) 250px}.saved-state{display:flex}.app-main{width:100%}}
 @media(max-width:700px){.checks{grid-template-columns:1fr}h1{font-size:1.7rem!important}.topbar-location>span:first-of-type,.topbar-divider{display:none}.workspace-topbar{gap:10px}.topbar-actions{gap:12px}.saved-state{font-size:.75rem}.actor-control{padding-left:12px}.actor-control input{width:72px}.content{padding:24px 16px}.overview-heading,.page-head{align-items:flex-start;flex-direction:column;gap:16px}.overview-counts{grid-template-columns:1fr 1fr}.overview-counts>div{border-bottom:1px solid #e1e9ed}.overview-counts>div:nth-child(2){border-right:0}.overview-counts>div:nth-child(n+3){border-bottom:0}.overview-layout{grid-template-columns:1fr}.overview-side{display:grid;grid-template-columns:1fr}.section-bar{padding:17px}.case-table td,.case-table th{padding:13px 17px}.panel{padding:18px}.panel.flush{padding:0}.source-register-row{grid-template-columns:1fr;padding:19px}.source-coverage{justify-self:start}.stats{grid-template-columns:1fr 1fr}.stat:nth-child(2){border-right:0}.stat:nth-child(n+3){border-top:1px solid #e0e9ed}.form-grid,.assistant-panel .form-grid{grid-template-columns:1fr}.field input,.field select,.field textarea{font-size:1rem}.form-section-title h3{font-size:1.05rem}.tabs{gap:20px}.tab{font-size:.875rem}.application-footer{flex-direction:column;gap:5px;font-size:.8125rem}.export-row{grid-template-columns:1fr}.export-row>.btn{justify-self:start}.profile-ledger-row{padding:17px}}
-@media(max-width:420px){.saved-state{display:none}.overview-counts>div{gap:7px;padding:15px 12px}.overview-counts span{font-size:.8125rem}.section-bar{align-items:flex-start}.assistant-heading{gap:8px}.assistant-local{white-space:normal;text-align:right}.workspace-empty{align-items:flex-start;flex-direction:column}}
+@media(max-width:420px){.saved-state{display:none}.overview-counts>div{gap:7px;padding:15px 12px}.overview-counts span{font-size:.8125rem}.section-bar{align-items:flex-start;flex-wrap:wrap}.assistant-heading{gap:8px}.assistant-local{white-space:normal;text-align:right}.workspace-empty{align-items:flex-start;flex-direction:column}}
 
 /* Keep the common workflow visible and the setup tools available on demand. */
 .more-tools{margin:12px 0 0;padding:8px 0 0;border-top:1px solid #c9e4f2}

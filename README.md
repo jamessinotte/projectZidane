@@ -6,14 +6,14 @@ Project Zidane is a browser-based workspace for reviewing cyber threat intellige
 
 ## Use the workspace
 
-1. On **Start**, choose a case and start an analysis.
-2. In **Analyze**, review each passage and explain its possible connection to Zidane, consequences and uncertainties. Save each assessment.
+1. On **Start**, choose a starter or select **Create a case**. Give the case a name and a report or MISP event URL, open the source in a separate tab, then add one or more passages and observations. Creating the case starts a blank analysis with the selected Zidane profile and rules.
+2. In **Analyze**, review each passage and explain its possible connection to Zidane, consequences and uncertainties. You can optionally record a MISP attribute type and value from the source. Save each assessment.
 3. Answer the seven **Case questions**, then use **Finish analysis** to freeze the initial decisions.
 4. A different analyst can use **Review** to check the decisions. Use **Export & backup** to download the results or a copy of the workspace.
 
 Source intake, frozen cases, profile and rule editing, and run comparison are under **More tools**. These preserve the original inputs and support the team's validation plan.
 
-The starter cases contain neutral evidence rather than completed findings. On each passage, the interface explains the source/observation distinction and the assessment choices. The starter passages also include a worked example based on that case’s frozen company profile; it is guidance, not a saved decision. Technical term links lead to NIST or MITRE references. The example data in `tests/training.json` is synthetic and is used only for testing.
+The starter cases contain neutral evidence rather than completed findings. On each passage, the interface explains the source/observation distinction and the assessment choices. The starter passages also include a worked example based on that case’s frozen company profile; it is guidance, not a saved decision. The source website is opened directly; the app does not automatically fetch its contents. Technical term links lead to NIST or MITRE references. The example data in `tests/training.json` is synthetic and is used only for testing.
 
 ## Analysis workflow
 
@@ -126,7 +126,7 @@ Source evidence stays separate from judgment. Freeze a case to fix its source pa
 
 Completion freezes initial decisions. A differently named reviewer appends decisions and reasons, preserving the original assessment and review history. Manual quality scores require all candidate decisions to be reviewed. Agreement measures describe agreement, not correctness. The starter cases use the seven questions on slide 15 of the sponsor's introductory brief. Later sponsor guidance makes ATT&CK mapping optional, so an analyst can say no mapping was used. Existing frozen cases retain their older questions; updated starter cases are added without overwriting them. The company's technical architecture remains unconfirmed.
 
-JSON, CSV and Markdown exports preserve provenance and decision context. The **MISP JSON** export requires a completed run, all candidate reviews, and the reviewed view. It contains reviewed retained findings only. Events are unpublished, organisation-only, with undefined threat severity; analytical attributes are non-IDS and correlation-disabled. Exporting contacts no MISP server. A human still decides whether and where to import or publish the event.
+JSON, CSV and Markdown exports preserve provenance and decision context, including any analyst-entered MISP attribute. The **MISP JSON** export requires a completed run, all candidate reviews, and the reviewed view. It contains reviewed retained findings only. An optional domain, source/destination IP, URL, SHA-256, filename or text value is exported as a typed External analysis attribute after basic format validation; the analyst and reviewer must check its source. Events are unpublished, organisation-only, with undefined threat severity; all attributes are non-IDS and correlation-disabled. Exporting contacts no MISP server. A human still decides whether and where to import or publish the event.
 
 ## Source and verification
 
