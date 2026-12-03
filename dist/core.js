@@ -224,7 +224,7 @@ export async function freezeCase(repo, campaign, name, profileVersion, ruleVersi
 }
 export async function createCaseFromReport(repo, input, actor) {
   requireThat(object(input) && present(input.name) && validUrl(input.url), 'Enter a case name and a valid HTTP or HTTPS source link.');
-  requireThat(Array.isArray(input.passages) && input.passages.length > 0, 'Add at least one source passage.');
+  requireThat(Array.isArray(input.passages), 'Passages must be a list.');
   for (const p of input.passages) {
     requireThat(object(p) && present(p.quote) && present(p.observation), 'Each passage needs the report’s words and an observation.');
     for (const k of ['title','location']) requireThat(text(p[k] ?? ''), `Passage ${k} must be text.`);
@@ -241,6 +241,11 @@ export async function createCaseFromReport(repo, input, actor) {
     repo.save('candidate', id, candidate, actor, 'candidate.saved');
     return id;
   });
+  if (!ids.length) {
+    const profile = repo.get('profile', input.profileVersion).data, ruleset = rules, sources = {[sourceId]:source}, candidates = [];
+    const baseline = {id:newId('case'), name:campaign, created_at:now(), created_by:actor, fingerprint:await fingerprint({campaign,profile,ruleset,sources,candidates}), campaign,profile,ruleset,sources,candidates};
+    return repo.save('baseline', baseline.id, baseline, actor, 'case.frozen', 0, true);
+  }
   return freezeCase(repo, campaign, campaign, input.profileVersion, input.ruleVersion, actor, ids);
 }
 export function createRun(repo, baselineId, name, analyst) {
@@ -252,6 +257,27 @@ export function createRun(repo, baselineId, name, analyst) {
 function ownedDraft(run, actor) {
   requireThat(identity(run.analyst) === identity(actor), 'Choose your own analyst run.');
   requireThat(run.status === 'draft', 'Completed analyses are frozen. Create a new run to repeat the analysis.');
+}
+// Append evidence by making a new snapshot for this draft. Previous snapshots,
+// completed runs and other analysts' work remain unchanged.
+export async function addPassagesToDraft(repo, runId, passages, actor, expected) {
+  const record = repo.get('run', runId), run = record.data; ownedDraft(run, actor);
+  if (record.revision !== expected) throw new ConflictError('This analysis changed. Reload before adding evidence.');
+  requireThat(Array.isArray(passages) && passages.length > 0, 'Add at least one source passage.');
+  for (const p of passages) {
+    requireThat(object(p) && present(p.quote) && present(p.observation), 'Each passage needs the report’s words and an observation.');
+    for (const key of ['title','location']) requireThat(text(p[key] ?? ''), `Passage ${key} must be text.`);
+  }
+  const original = repo.get('baseline', run.baseline_id).data, sourceId = Object.keys(original.sources)[0];
+  requireThat(sourceId, 'This case has no source. Create a case with a source link first.');
+  const added = passages.map((p, index) => ({id:newId('candidate'),campaign:original.campaign,title:(p.title??'').trim() || `Passage ${original.candidates.length+index+1}`,source_id:sourceId,source_location:(p.location??'').trim(),quote:p.quote.trim(),observation:p.observation.trim(),preparer_notes:''}));
+  const candidates = [...original.candidates, ...added], {campaign,profile,ruleset,sources} = original;
+  const next = {...original,id:newId('case'),supersedes:original.id,created_at:now(),created_by:actor,candidates,fingerprint:await fingerprint({campaign,profile,ruleset,sources,candidates})};
+  await validateBaseline(next);
+  for (const candidate of added) repo.save('candidate',candidate.id,candidate,actor,'candidate.saved');
+  repo.save('baseline',next.id,next,actor,'case.evidence-added',0,true);
+  run.baseline_id = next.id;
+  return repo.save('run',runId,run,actor,'case.evidence-added',expected);
 }
 function getCandidate(baseline, id) { const candidate = baseline.candidates.find(c => c.id === id); requireThat(candidate, 'Candidate is not in this frozen case.'); return candidate; }
 export function saveAssessment(repo, runId, candidateId, value, actor, expected) {

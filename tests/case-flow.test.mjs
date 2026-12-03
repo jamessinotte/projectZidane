@@ -40,7 +40,7 @@ test('Create a case, open its source, assess multiple passages and reopen the wo
     form.querySelector('[name=passage_observation_1]').value='A second reported behavior.';
     form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
     await waitFor(()=>document.querySelector('.assessment-panel form[data-form=assessment]'));
-    assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages assessed/);
+    assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages started/);
     assert.match(document.querySelector('.evidence-box').textContent,/A quoted source passage/);
     assert.equal(document.querySelector('.evidence-box a[href="https://example.org/report"]').target,'_blank');
     assert.match(document.querySelector('.misp-guide').textContent,/attribute records one typed value/);
@@ -61,12 +61,57 @@ test('Create a case, open its source, assess multiple passages and reopen the wo
     dom=makeBrowser();await import('../dist/app.js?case-flow-reopen');
     (await waitFor(()=>document.querySelector('[data-nav=analysis]'))).click();
     await waitFor(()=>document.querySelector('.assessment-panel form[data-form=assessment]'));
-    assert.match(document.querySelector('.progress-area').textContent,/1 \/ 2 passages assessed/);
+    assert.match(document.querySelector('.progress-area').textContent,/1 \/ 2 passages started/);
     assert.equal(document.querySelector('[name=misp_type]').value,'domain');
     assert.equal(document.querySelector('[name=misp_value]').value,'example.org');
     document.querySelector('[data-nav=example]').click();
     assert.equal(document.querySelectorAll('.example-finding').length,4);
     assert.match(document.querySelector('.example-review').textContent,/not received an independent human review/i);
     assert.equal(document.querySelectorAll('.example-actions li').length,3);
+  } finally {dom.window.close();}
+});
+
+test('Start with a website, add evidence later, and move through the guided steps',async()=>{
+  const dom=makeBrowser();
+  try {
+    await import('../dist/app.js?source-first-flow');
+    (await waitFor(()=>document.querySelector('[data-action=create-case]'))).click();
+    const create=document.querySelector('form[data-form=create-case]');
+    create.querySelector('[name=case_name]').value='Source first';
+    create.querySelector('[name=case_url]').value='https://example.org/source';
+    create.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    await waitFor(()=>document.querySelector('.empty-source'));
+    assert.equal(document.querySelector('.empty-source a').href,'https://example.org/source');
+    document.querySelector('[data-action=add-passage]').click();
+    let add=document.querySelector('form[data-form=add-passage]');
+    add.querySelector('[name=passage_quote_0]').value='An exact quoted passage.';
+    add.querySelector('[name=passage_observation_0]').value='The report describes an incident.';
+    add.querySelector('[name=passage_location_0]').value='Page 2';
+    add.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    await waitFor(()=>document.querySelector('form[data-form=assessment]'));
+    const form=document.querySelector('form[data-form=assessment]');
+    assert.equal(form.querySelector('[data-step-panel="0"]').hidden,false);
+    assert.equal(form.querySelector('[data-step-panel="1"]').hidden,true);
+    form.querySelector('[name=evidence_reason]').value='The passage supports this observation.';
+    form.querySelector('[data-action=assessment-next]').click();
+    assert.equal(form.querySelector('[data-step-panel="0"]').hidden,true);
+    assert.equal(form.querySelector('[data-step-panel="1"]').hidden,false);
+    form.querySelector('[data-action=assessment-next]').click();
+    assert.equal(form.querySelector('[data-step-panel="2"]').hidden,false);
+    form.querySelector('[data-action=assessment-next]').click();
+    assert.equal(form.querySelector('[data-step-panel="3"]').hidden,false);
+    form.querySelector('[name=analyst_decision]').value='defer';
+    form.querySelector('[name=decision_reason]').value='The Zidane connection is unknown.';
+    form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    await waitFor(()=>document.querySelector('.progress-area').textContent.includes('1 / 1'));
+    document.querySelector('[data-action=add-passage]').click();
+    add=document.querySelector('form[data-form=add-passage]');
+    add.querySelector('[name=passage_quote_0]').value='Another source passage.';
+    add.querySelector('[name=passage_observation_0]').value='Another reported incident behavior.';
+    add.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+    await waitFor(()=>document.querySelector('.progress-area').textContent.includes('1 / 2'));
+    const selector=document.querySelector('[data-change=candidate]');selector.value=selector.options[0].value;selector.dispatchEvent(new window.Event('change',{bubbles:true}));
+    assert.equal(document.querySelector('[name=evidence_reason]').value,'The passage supports this observation.');
+    assert.equal(document.querySelector('[name=decision_reason]').value,'The Zidane connection is unknown.');
   } finally {dom.window.close();}
 });

@@ -53,7 +53,7 @@ test('browser workflow handles unsupported AI and a pending request across passa
   await waitFor(()=>document.querySelector('.toast.error'));
   assert.match(document.querySelector('.toast.error').textContent,/WebGPU/);
   assert.match(document.querySelector('#assistant-status').textContent,/could not be completed/);
-  assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages assessed/);
+  assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages started/);
 
   // Simulate a request in flight while the analyst moves to a different passage.
   const originalAsk=LocalAssistant.prototype.ask;
@@ -76,7 +76,7 @@ test('browser workflow handles unsupported AI and a pending request across passa
     switched.dispatchEvent(new window.Event('change',{bubbles:true}));
     assert.match(document.querySelector('#assistant-output').textContent,/selected passage/);
     assert.equal(document.querySelector('#assistant-result').hidden,false);
-    assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages assessed/);
+    assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages started/);
 
     // Fields inside collapsed sections remain part of the saved assessment.
     const assessment=document.querySelector('form[data-form=assessment]');

@@ -6,10 +6,10 @@ Project Zidane is a browser-based workspace for reviewing cyber threat intellige
 
 ## Use the workspace
 
-1. On **Start**, choose a starter or select **Create a case**. Give the case a name and a report or MISP event URL, open the source in a separate tab, then add one or more passages and observations. Creating the case starts a blank analysis with the selected Zidane profile and rules.
-2. In **Analyze**, review each passage and explain its possible connection to Zidane, consequences and uncertainties. Choose and explain your own decision; the rule suggestion is shown separately. You can optionally record a MISP attribute type and value from the source. Save each assessment.
-3. Answer the seven **Case questions**, then use **Finish analysis** to freeze the initial decisions.
-4. A different analyst can use **Review** to check the decisions. Use **Export & backup** to download the results or a copy of the workspace.
+1. Read **Project guide** for a plain-language explanation of the assignment. On **Start**, choose a starter or select **Create a case** and give it a name and a source URL.
+2. Open the source in a separate tab. Use **Add a passage** to save the report's words, their location, and your observation. Add more passages while the analysis is a draft. Adding evidence creates a new case snapshot; the earlier snapshots and saved assessments remain intact.
+3. In **Analyze**, move through **Report**, **Connection**, **Impact**, and **Decision** for each passage. Save progress at any step. Explain the evidence, possible connection, consequences, confidence, uncertainties, and your decision. MISP attributes and ATT&CK references are optional.
+4. Answer the seven questions under **Case summary**, then use **Finish** to freeze the initial decisions. A different analyst can use **Review** under More tools. Use **Export & backup** to download results or a workspace backup.
 
 Source intake, frozen cases, profile and rule editing, and run comparison are under **More tools**. These preserve the original inputs and support the team's validation plan.
 
