@@ -43,6 +43,7 @@ test('browser workflow handles unsupported AI and a pending request across passa
   assert.match(document.querySelector('.observation-block').textContent,/not a claim.*Zidane/i);
   assert.match(document.querySelector('.term-guide').textContent,/Hypervisor.*virtual computers/is);
   assert.match(document.querySelector('.passage-example').textContent,/Does Zidane have a hypervisor/i);
+  assert.match(document.querySelector('.passage-example').textContent,/does not mention the SCADA system/i);
   assert.match(document.querySelector('.passage-example').textContent,/assumption/i);
   assert.match(document.querySelector('#help-evidence_status').textContent,/Compare the observation/);
   assert.equal(document.querySelector('[name=evidence_status]').value,'unchecked');
