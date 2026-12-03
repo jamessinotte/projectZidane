@@ -4,33 +4,14 @@ Project Zidane is a browser-based workspace for reviewing cyber threat intellige
 
 **Frontend only:** the analysis workflow and optional AI model run in the visitor's browser. Production hosting needs only the files in `dist/`; Python and Node are not application-server requirements. Saved work stays in that browser's IndexedDB.
 
-## Visual walkthrough
+## Use the workspace
 
-These screenshots show an earlier version of the frontend. The casebook shows the neutral starter cases. The populated analyst, comparison and export screens use the invented fixture in `tests/training.json`; they are demonstrations, not findings about actual Zidane systems or measured research results.
+1. Open a frozen case and start an independent analysis.
+2. Assess each source passage, recording the company connection, consequences, confidence and unknowns.
+3. Complete the seven campaign questions, then have another analyst review the decisions.
+4. Compare independent runs or export reviewed findings and a workspace backup.
 
-### 1. Open a frozen case
-
-The casebook separates source reporting from company assumptions. Each case fixes the evidence passages, profile version and instruction set before an analyst begins.
-
-![Sky-blue and white casebook with Volt Typhoon and Sandworm starter cases and explicit company assumptions](docs/images/01-campaign-desk.jpg)
-
-### 2. Assess source evidence
-
-An independent run starts with blank judgments. The analyst records source support, required access, the company connection, consequences, useful next steps and separate confidence explanations. The saved decision is checked against the frozen rules.
-
-![Analyst workspace showing a synthetic source passage, frozen version references and a saved assessment](docs/images/02-analyst-workspace.jpg)
-
-### 3. Compare independent judgments
-
-Compare initial retain/defer/exclude decisions on identical frozen inputs and inspect disagreements. The 66.7% shown below comes from two matching decisions out of three **synthetic examples**; agreement is not a correctness score.
-
-![Two synthetic analyst runs compared side by side with retained, deferred and excluded evidence](docs/images/03-analyst-comparison.jpg)
-
-### 4. Export after review
-
-Select the reviewed view to preserve reviewer decisions alongside the original analysis. JSON, CSV and Markdown keep the case context; MISP export additionally requires completion and a review of every candidate, and includes reviewed retained findings only. Downloads do not contact a MISP server.
-
-![Reviewed export screen with three of three candidate decisions checked and JSON, CSV, Markdown and MISP downloads](docs/images/04-reviewed-exports.jpg)
+The starter cases contain neutral evidence rather than completed findings. The example data in `tests/training.json` is synthetic and is used only for testing.
 
 ## Analysis workflow
 
@@ -54,7 +35,7 @@ Complete every candidate assessment and all seven summary responses before freez
 
 ## Ask AI about the evidence
 
-In **Analyst workspace**, open a run, select a passage and use **Ask AI about the evidence**. You can ask about that passage or all passages in the frozen case. The assistant receives the selected source passages, their locations and coverage, and the frozen company profile. It does not receive another analyst's judgments. Its answer is shown as a draft and can be downloaded; it never changes a decision or saves an assessment for you.
+In **Analyst workspace**, open a run, select a passage and expand **Ask AI about the evidence**. You can ask about that passage or all passages in the frozen case. The assistant receives the selected source passages, their locations and coverage, and the frozen company profile. It does not receive another analyst's judgments. Its answer is shown as a draft and can be downloaded; it never changes a decision or saves an assessment for you.
 
 The model runs in your browser through WebLLM. The first use downloads the model files from Hugging Face and a model-specific WebAssembly library from the WebLLM project; these downloads can take time and use substantial disk space. You need a secure page (`https://` or `localhost`), WebGPU, hardware acceleration and enough graphics memory. The default Llama 3.2 3B model needs roughly 2.3 GB of graphics memory; the 1B option is smaller. The exact download and memory requirements depend on the browser and model version. No API key is needed, and the question and evidence are processed on your device rather than sent to a model API.
 
@@ -155,7 +136,7 @@ JSON, CSV and Markdown exports preserve provenance and decision context. The **M
 | `dist/assistant.js` and `dist/assistant-worker.js` | Evidence-scoped prompts and local model generation in a browser worker |
 | `dist/vendor/webllm.js` | Bundled WebLLM runtime, built from `src/webllm-entry.js` |
 | `dist/seed.json` | Neutral starter sources, evidence, profiles and rules |
-| `dist/editorial.css` | Editorial layout, palette, responsive overrides and fonts |
+| `dist/editorial.css` | Workspace layout, palette and responsive styles |
 | `tests/` | Model parity, persistence, validation and interchange checks |
 
 Development tests use Node 24 LTS (or Node 22+) and one development-only IndexedDB implementation:
