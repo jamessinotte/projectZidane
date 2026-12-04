@@ -184,3 +184,23 @@ test('Incomplete or tampered browser backups are rejected before restore',async(
 test('Imported measurements cannot bypass the score bounds or reviewer identity',async()=>{for(const patch of [{traceability:99},{reviewer:pythonExport.run.analyst}]){const value=C.clone(pythonExport);value.run.validation={...quality(),reviewer:'Reviewer',at:C.now(),...patch};await assert.rejects(C.importInterchange(new C.Repository(C.emptyWorkspace()),value,'Importer'));}});
 test('Imports reject malformed summary answers and completion durations',async()=>{for(const change of [{elapsed_minutes:-1},{summary:{'0':['not text']}}]){const value=C.clone(pythonExport);Object.assign(value.run,change);await assert.rejects(C.importInterchange(new C.Repository(C.emptyWorkspace()),value,'Importer'));}});
 test('Workspace restore validates source URLs and evidence text',async()=>{const state=C.seedWorkspace(seed),source=C.clone(state);Object.values(source.collections.source)[0].data.url='javascript:alert(1)';await assert.rejects(C.validateWorkspace(source),/source record/);const evidence=C.clone(state);Object.values(evidence.collections.candidate)[0].data.quote={invalid:'text'};await assert.rejects(C.validateWorkspace(evidence),/evidence text/);});
+
+test('Native MISP EventReport references valid attributes and includes only reviewed retained findings',async()=>{
+ const {repo,b}=fixture(),r=reviewed(repo,completed(repo,b)),bundle=C.buildBundle(repo,r.id,true);
+ const readiness=C.mispReadiness(bundle);
+ assert.equal(readiness.ready,true);assert.equal(readiness.retained,1);
+ const payload=await C.mispPayload(bundle),e=payload.Event;
+ assert.equal(C.validateMispImport(payload),true);
+ assert.equal(e.EventReport.length,1);
+ const content=e.EventReport[0].content;
+ assert.match(content,/TRAIN-01/);assert.doesNotMatch(content,/TRAIN-02|TRAIN-03/);
+ const ids=new Set(e.Attribute.map(a=>a.uuid));
+ const refs=[...content.matchAll(/@\[attribute\]\(([0-9a-f-]+)\)/g)];
+ assert.ok(refs.length>0);assert.ok(refs.every(m=>ids.has(m[1])));
+ assert.equal(e.EventReport[0].distribution,'5');assert.equal(e.published,false);
+ assert.equal(e.EventReport[0].uuid,(await C.mispPayload(bundle)).Event.EventReport[0].uuid);
+ const bad=C.clone(payload);bad.Event.Attribute[0].to_ids=true;assert.throws(()=>C.validateMispImport(bad));
+ const incomplete=C.clone(bundle);incomplete.records[0].review_history=[];
+ assert.equal(C.mispReadiness(incomplete).ready,false);
+ await assert.rejects(C.mispPayload(incomplete));
+});
