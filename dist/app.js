@@ -706,19 +706,19 @@ function exportsPage() {
  return out;
 }
 
-let aiAccessCode='',filterBusy=false;
+let filterBusy=false;
 const aiDrafts=new Map();
 function filterEngineFields(){
- return select('ai-filter-engine','AI engine',[['cloud','OpenAI (team API credits)'],...MODELS.map(m=>[m.id,'On-device: '+m.label])],'cloud')+'<div data-ai-code-wrap><div class="field"><label for="f-ai-filter-code">Team AI access code</label><input id="f-ai-filter-code" name="ai-filter-code" type="password" autocomplete="off" placeholder="Ask the project owner for the access code"></div><p class="help">OpenAI receives only the selected excerpt and, for assessments, the saved company context and rules. Use public or approved material. Your API key stays on the server.</p></div>';
+ return select('ai-filter-engine','AI engine',[['cloud','OpenAI (team API credits)'],...MODELS.map(m=>[m.id,'On-device: '+m.label])],'cloud')+'<p class="help">OpenAI receives only the selected excerpt and, for assessments, the saved company context and rules. Use public or approved material. The API key stays on the server. Cloud requests use the project’s API credits; usage limits apply.</p>';
 }
 
 function aiIntakePanel(){
- return '<section class="panel" data-ai-intake><h3>Extract evidence with AI</h3><p>Paste a section of the original report. AI proposes up to three quotations and plain-language observations. Check the results before saving.</p>'+field('ai-report-text','Report excerpt','',{rows:7,placeholder:'Paste 40–5,000 characters from the original report.'})+field('ai-report-location','Page, section or paragraph','',{placeholder:'For example: Executive summary, p. 3'})+'<details '+(aiAccessCode?'':'open')+'><summary>AI engine and access</summary>'+filterEngineFields()+'</details><div class="button-row">'+btn('Extract evidence with AI','ai-extract','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><p class="small">Review the editable evidence fields below. For longer reports, repeat with another section.</p></section>';
+ return '<section class="panel" data-ai-intake><h3>Extract evidence with AI</h3><p>Paste a section of the original report. AI proposes up to three quotations and plain-language observations. Check the results before saving.</p>'+field('ai-report-text','Report excerpt','',{rows:7,placeholder:'Paste 40–5,000 characters from the original report.'})+field('ai-report-location','Page, section or paragraph','',{placeholder:'For example: Executive summary, p. 3'})+'<details><summary>AI engine and privacy</summary>'+filterEngineFields()+'</details><div class="button-row">'+btn('Extract evidence with AI','ai-extract','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><p class="small">Review the editable evidence fields below. For longer reports, repeat with another section.</p></section>';
 }
 
 function aiReviewPanel(record,b,c){
  const key=record.id+'|'+c.id,entry=aiDrafts.get(key);
- return '<section class="panel" data-ai-review data-run="'+h(record.id)+'" data-candidate="'+h(c.id)+'"><h2>AI-assisted intelligence filtering</h2><p>Generate a draft interpretation, Zidane relevance, recommended action, and suggested decision. You verify the evidence and approve the assessment.</p><details '+(aiAccessCode?'':'open')+'><summary>AI engine and access</summary>'+filterEngineFields()+'</details><div class="button-row">'+btn('Draft assessment with AI','ai-filter','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><div data-ai-filter-result>'+(entry&&entry.fingerprint===b.fingerprint?aiDraftHtml(entry.draft,b,entry.model):'')+'</div></section>';
+ return '<section class="panel" data-ai-review data-run="'+h(record.id)+'" data-candidate="'+h(c.id)+'"><h2>AI-assisted intelligence filtering</h2><p>Generate a draft interpretation, Zidane relevance, recommended action, and suggested decision. You verify the evidence and approve the assessment.</p><details><summary>AI engine and privacy</summary>'+filterEngineFields()+'</details><div class="button-row">'+btn('Draft assessment with AI','ai-filter','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><div data-ai-filter-result>'+(entry&&entry.fingerprint===b.fingerprint?aiDraftHtml(entry.draft,b,entry.model):'')+'</div></section>';
 }
 
 function aiDraftHtml(d,b,model){
@@ -732,19 +732,15 @@ async function requestFilter(task,payload,panel){
  const engine=panel.querySelector('[name="ai-filter-engine"]').value;
  const status=panel.querySelector('[data-ai-filter-status]');
  const buttons=[...panel.querySelectorAll('[data-action="ai-extract"],[data-action="ai-filter"]')];
- const code=panel.querySelector('[name="ai-filter-code"]');
  filterBusy=true;buttons.forEach(b=>b.disabled=true);
  const setStatus=message=>{if(status?.isConnected)status.textContent=message;};
  try{
   if(engine==='cloud'){
-   if(code?.value.trim())aiAccessCode=code.value.trim();
-   if(!aiAccessCode){panel.querySelector('details')?.setAttribute('open','');code?.focus();throw Error('Enter your team AI access code.');}
-   if(code)code.value='';
    setStatus('Sending selected evidence to OpenAI…');
    let response;
-   try{response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json','X-Zidane-AI-Code':aiAccessCode},body:JSON.stringify({task,...payload})});}catch{throw Error('The cloud AI service could not be reached. Try the on-device option.');}
+   try{response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,...payload})});}catch{throw Error('The cloud AI service could not be reached. Try the on-device option.');}
    const result=await response.json().catch(()=>({error:'Cloud AI is not available on this host.'}));
-   if(!response.ok){if(response.status===401)aiAccessCode='';throw Error(result.error||'AI request failed.');}
+   if(!response.ok){throw Error(result.error||'AI request failed.');}
    if(!result.draft)throw Error('No usable draft was returned.');
    return result;
   }
@@ -1043,7 +1039,7 @@ document.addEventListener('input',event=>{
 document.addEventListener('change',async event=>{
  const target=event.target;if(busy)return;
  try{
-  if(target.name==='ai-filter-engine'){const container=target.closest('details');const wrap=container?.querySelector('[data-ai-code-wrap]');if(wrap)wrap.hidden=target.value!=='cloud';return;}
+  if(target.name==='ai-filter-engine')return;
   if(target.name==='inline-attack-domain'){const panel=target.closest('[data-inline-attack]');panel.querySelector('[data-action="inline-attack-load"]').hidden=false;await loadInlineAttack(panel);return;}
   if(['inline-attack-category','inline-attack-technique'].includes(target.name)){inlineAttackChoices(target.closest('[data-inline-attack]'));return;}
   if(target.name==='attack-domain'){if(ui.page==='analysis'&&ui.analysisTab==='attack'&&ui.runId){ui.attackDomain=target.value;ui.attackTactic='all';attackLoadError='';if(refreshCaseAttackPicker()){ensureAttackCatalog();return;}}if(!allowLeave()){target.value=ui.attackDomain;return;}ui.attackDomain=target.value;ui.attackTactic='all';attackLoadError='';dirty=false;render();return;}
