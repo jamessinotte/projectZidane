@@ -327,3 +327,27 @@ summary{font-size:.875rem;color:#32687f;font-weight:600}
 .decision-guide strong{font-size:.875rem}
 .decision-guide p{margin:5px 0 0;line-height:1.6}
 @media(max-width:420px){.term-guide dl>div{grid-template-columns:1fr;gap:2px}}
+
+/* Worked example: a navigable teaching case, matching the analyst workflow. */
+.example-intro + .tabs{display:flex;overflow-x:auto;overscroll-behavior-x:contain;gap:22px;scrollbar-width:thin;padding-bottom:2px}
+.example-intro + .tabs .tab{flex:0 0 auto;white-space:nowrap}
+.example-ai-tip{display:flex;justify-content:space-between;align-items:center;gap:22px;padding:20px 22px;margin:0 0 24px;background:#eaf6fc;border:1px solid #c9e4ef}
+.example-ai-tip>div{min-width:0;max-width:850px}
+.example-ai-tip strong{font-size:.95rem;color:#224d65}
+.example-ai-tip p{font-size:.875rem;line-height:1.65;color:#4b697a;margin:5px 0 0}
+.example-ai-tip .btn{flex-shrink:0}
+.example-report-line{padding:15px 0;border-top:1px solid #e1ebf0}
+.example-report-line strong{font-weight:700;color:#254b60}
+.example-report-line p{margin:8px 0 0;font-size:.91rem;color:#486574;line-height:1.58}
+.example-report-answers{margin-bottom:12px}
+.example-report .section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.example-report h3{margin:20px 0 11px}
+.example-technique .eyebrow{margin-bottom:7px}
+.example-finding dd,.example-finding p{overflow-wrap:anywhere}
+@media(max-width:700px){
+ .example-ai-tip{display:block}
+ .example-ai-tip .btn{margin-top:12px}
+ .example-report .section-head{display:block}
+ .example-report .section-head .btn{margin-top:10px}
+ .example-finding dl{grid-template-columns:1fr}
+}
