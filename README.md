@@ -4,6 +4,17 @@ Project Zidane is a browser-based workspace for reviewing cyber threat intellige
 
 **Frontend only:** the analysis workflow and optional AI model run in the visitor's browser. Production hosting needs only the files in `dist/`; Python and Node are not application-server requirements. Saved work stays in that browser's IndexedDB.
 
+
+## Executive intelligence dashboard (MISP-guided triage)
+
+Open **Intelligence dashboard** from the navigation or Start. The dashboard deduplicates registered and frozen source reports by canonical URL, collapses repeated passages, groups reports by analyst-assigned campaign, ranks reports and campaigns, and displays shared analytical context. It does not overwrite analyst or reviewer records.
+
+- **Retain:** at least one supported and rule-eligible saved retain decision; independent review is identified separately. **Defer:** unresolved evidence/profile gaps, incomplete coverage or conflicting analyses. **Excluded:** complete coverage and independent exclusion of every recorded passage. Nothing is deleted.
+- The local 100-point review priority score uses relevance (30), source reliability (15), information credibility (15), supported evidence confidence (20), defensive usefulness (10), and distinct publisher labels (10). Source ratings can be set with **Grade source** and default to unknown. Report volume is not severity or corroboration; the adjustable review capacity only changes the next batch of work.
+- MISP-inspired contextual links identify shared campaign labels and reviewed ATT&CK mappings. The local JSON summary is not a MISP event import. Existing reviewed-only MISP event exports now carry the frozen source Admiralty tags and custom Zidane context tags; they remain unpublished and report links are not IOCs. A live MISP server is not integrated.
+- AI triage uses the existing browser-local WebLLM engine, fixed defensive triage instructions, frozen rule configuration and source grades. Its answer remains a draft and cannot modify saved evidence, ratings, priority scores or decisions. Large reports can be analyzed one passage at a time.
+- Rubric: `zidane-triage-1.0`. Unit tests: `tests/intelligence.test.mjs`. Source reliability and information credibility are distinct Admiralty Scale classifications, not a claim of verified independence or attribution. The weights and capacity are local design choices, not a MISP standard.
+
 ## Use the workspace
 
 1. Read **Project guide** for a plain-language explanation of the assignment. On **Start**, choose a starter or select **Create a case** and give it a name and a source URL.
