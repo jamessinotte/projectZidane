@@ -225,6 +225,21 @@ function assistantPanel(b,c,run) {
 
 
 
+const TACTIC_EXPLANATIONS={
+ 'reconnaissance':'Learn about the target','resource-development':'Prepare tools and infrastructure',
+ 'initial-access':'Gain entry to a system','execution':'Run commands or malicious code',
+ 'persistence':'Keep access over time','privilege-escalation':'Gain higher permissions',
+ 'defense-evasion':'Avoid being detected','stealth':'Hide attacker activity',
+ 'defense-impairment':'Disrupt security controls',
+ 'credential-access':'Steal or obtain credentials','discovery':'Find accounts and systems',
+ 'lateral-movement':'Move between systems','collection':'Gather useful information',
+ 'command-and-control':'Communicate with compromised systems',
+ 'exfiltration':'Take data out','impact':'Disrupt or damage operations',
+ 'inhibit-response-function':'Prevent operators or safety systems from responding',
+ 'impair-process-control':'Interfere with industrial processes',
+ 'initial-access':'Get into a system or network'
+};
+const tacticLabel=t=>t.name+' — '+(TACTIC_EXPLANATIONS[t.shortname]||t.description?.slice(0,90)||'Attacker objective');
 let attackLoading=null,attackLoadError='';
 function ensureAttackCatalog(){
  const domain=ui.attackDomain;
@@ -271,7 +286,7 @@ function attackPicker(b,run,revision){
  <p class="small">Choose the type of environment, then what the attacker was trying to achieve. Search any of the ${catalog.techniques.length} official techniques and sub-techniques in this catalog. ATT&CK categories describe attacker behavior—not a claim about Zidane.</p>
  <form data-form="attack-add">${hidden('run_id',run.id)}${hidden('revision',revision)}
  ${domainField}
- ${select('attack-tactic','1. Attacker goal / category',[['all','All categories'],...catalog.tactics.map(t=>[t.id,t.name])],tactic,'','Tactics group techniques by the objective an attacker was trying to achieve.')}
+ ${select('attack-tactic','1. Attacker goal / category',[['all','All categories'],...catalog.tactics.map(t=>[t.id,tacticLabel(t)])],tactic,'','Tactics group techniques by the objective an attacker was trying to achieve.')}
  ${field('attack-search','2. Search techniques (optional)','',{placeholder:'Search by technique name, code or description'})}
  ${select('attack-technique','3. Select a technique',visible.map(t=>[t.id,`${t.name} (${t.id})${t.subtechnique?' · sub-technique':''}`]),visible[0]?.id??'')}
  <p id="attack-result-count" class="small">${visible.length} matching techniques · ${catalog.techniques.length} total in this catalog</p>
@@ -296,7 +311,7 @@ function attackLibraryPage(){
   const matches=listTacticTechniques(catalog,tactic);
   out+=`<section class="panel"><h2>Browse all techniques</h2><form data-form="attack-browse">
    ${select('attack-domain','Environment',ATTACK_DOMAINS.map(d=>[d.id,d.label]),ui.attackDomain)}
-   ${select('attack-tactic','Attacker goal / category',[['all','All categories'],...catalog.tactics.map(t=>[t.id,t.name])],tactic)}
+   ${select('attack-tactic','Attacker goal / category',[['all','All categories'],...catalog.tactics.map(t=>[t.id,tacticLabel(t)])],tactic)}
    ${field('attack-search','Search (optional)','',{placeholder:'Technique name, ID or description'})}
    ${select('attack-technique','Technique or sub-technique',matches.map(t=>[t.id,`${t.name} (${t.id})`]),matches[0]?.id??'')}
    <p class="small" id="attack-result-count">${matches.length} matching techniques · ${catalog.techniques.length} total in this catalog</p>
