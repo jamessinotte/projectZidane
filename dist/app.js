@@ -3,6 +3,7 @@ import {openStorage, memoryStorage, StaleWorkspaceError} from './storage.js';
 import {LocalAssistant, MODELS} from './assistant.js';
 import {VOLT_EXAMPLE} from './volt-example.js';
 import {clientReport, clientReportMarkdown} from './report.js';
+import {ATTACK_VERSION,ATTACK_DOMAINS,getAttackCatalog,loadAttackCatalog,listTacticTechniques,techniqueById} from './attack-catalog.js';
 
 const app = document.querySelector('#app');
 const pages = {about:'About Zidane',overview:'Start',guide:'Project guide',example:'Worked example',sources:'Source reports',evidence:'Add evidence',cases:'Saved cases',analysis:'Analyze',review:'Review',configuration:'Profile & rules',validation:'Compare analyses',exports:'Export & backup'};
@@ -50,7 +51,7 @@ const line = (value,label) => `<div class="readonly-field"><dt>${h(label)}</dt><
 const niceDate = value => { const date=new Date(value); return Number.isNaN(date.getTime())?'Unknown':date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}); };
 
 let actor='James'; try{actor=localStorage.getItem('zidane-actor')||'James';}catch{}
-const ui={page:location.hash.slice(2) in pages?location.hash.slice(2):'overview',runId:null,candidateId:null,analysisTab:'assessment',assessmentStep:0,reviewRunId:null,reviewCandidateId:null,reviewTab:'records',configTab:'profile',profileVersion:null,rulesVersion:null,evidenceCampaign:'all',leftRun:null,rightRun:null,exportRun:null,reviewedExport:false,modal:null,mobileMenu:false,imports:[]};
+const ui={page:location.hash.slice(2) in pages?location.hash.slice(2):'overview',runId:null,candidateId:null,analysisTab:'assessment',attackDomain:'enterprise-attack',attackTactic:'all',assessmentStep:0,reviewRunId:null,reviewCandidateId:null,reviewTab:'records',configTab:'profile',profileVersion:null,rulesVersion:null,evidenceCampaign:'all',leftRun:null,rightRun:null,exportRun:null,reviewedExport:false,modal:null,mobileMenu:false,imports:[]};
 const assistant = new LocalAssistant();
 const assistantState = {pending:false, status:'', activity:null, result:null};
 let storage, envelope, state, busy=false, dirty=false, otherTab=false, toastTimer;
@@ -223,35 +224,62 @@ function assistantPanel(b,c,run) {
 }
 
 
-const ATTACK_CATEGORIES=[
- {id:'TA0043',name:'Reconnaissance',description:'Research the target before an attack',techniques:[['T1595','Active Scanning','Probe systems for exposed services']]},
- {id:'TA0042',name:'Resource Development',description:'Prepare resources for an attack',techniques:[['T1583','Acquire Infrastructure','Obtain servers or domains for an operation']]},
- {id:'TA0001',name:'Initial Access',description:'Get into a system or network',techniques:[['T1566','Phishing','Use deceptive messages to gain access'],['T1190','Exploit Public-Facing Application','Abuse a vulnerability in a public-facing service']]},
- {id:'TA0002',name:'Execution',description:'Run commands or programs',techniques:[['T1059','Command and Scripting Interpreter','Run commands or scripts on a system']]},
- {id:'TA0003',name:'Persistence',description:'Keep access over time',techniques:[['T1078','Valid Accounts','Abuse real account credentials'],['T1098','Account Manipulation','Change accounts to maintain access']]},
- {id:'TA0004',name:'Privilege Escalation',description:'Get more powerful permissions',techniques:[['T1068','Exploitation for Privilege Escalation','Use a vulnerability to gain higher privileges']]},
- {id:'TA0005',name:'Stealth',description:'Conceal attacker activity',techniques:[['T1036','Masquerading','Make a malicious item look legitimate']]},
- {id:'TA0112',name:'Defense Impairment',description:'Disrupt protective or monitoring tools',techniques:[['T1562','Impair Defenses','Disable or interfere with security controls']]},
- {id:'TA0006',name:'Credential Access',description:'Get passwords or other credentials',techniques:[['T1110','Brute Force','Try credentials repeatedly'],['T1003','OS Credential Dumping','Extract credentials from a system']]},
- {id:'TA0007',name:'Discovery',description:'Find accounts and systems',techniques:[['T1087','Account Discovery','Identify available user accounts'],['T1018','Remote System Discovery','Identify other systems on the network']]},
- {id:'TA0008',name:'Lateral Movement',description:'Move between systems',techniques:[['T1021','Remote Services','Use remote access to reach another system']]},
- {id:'TA0009',name:'Collection',description:'Gather useful data',techniques:[['T1005','Data from Local System','Collect files from a local device']]},
- {id:'TA0011',name:'Command and Control',description:'Communicate with compromised systems',techniques:[['T1071','Application Layer Protocol','Use common network protocols to communicate']]},
- {id:'TA0010',name:'Exfiltration',description:'Move stolen data out',techniques:[['T1041','Exfiltration Over C2 Channel','Send data through an attacker communication channel']]},
- {id:'TA0040',name:'Impact',description:'Disrupt or damage systems and data',techniques:[['T1486','Data Encrypted for Impact','Encrypt data to interfere with operations'],['T1490','Inhibit System Recovery','Prevent systems from being easily restored']]}
-];
-const allAttackTechniques=()=>ATTACK_CATEGORIES.flatMap(cat=>cat.techniques.map(([id,name,description])=>({id,name,description,category:cat.name})));
-const attackTechnique=id=>allAttackTechniques().find(t=>t.id===id);
+
+let attackLoading=null,attackLoadError='';
+function ensureAttackCatalog(){
+ const domain=ui.attackDomain;
+ if(getAttackCatalog(domain)||attackLoading||attackLoadError)return;
+ attackLoading=loadAttackCatalog(domain);
+ attackLoading.then(()=>{
+  attackLoadError='';
+  if(ui.page==='analysis'&&ui.analysisTab==='attack')render();
+ }).catch(e=>{
+  attackLoadError=e.message||'Unable to load the official MITRE ATT&CK catalog.';
+  if(ui.page==='analysis'&&ui.analysisTab==='attack')render();
+ }).finally(()=>{attackLoading=null;});
+}
+function attackChoices(form){
+ const catalog=getAttackCatalog(ui.attackDomain);
+ if(!catalog)return;
+ const tactic=form.querySelector('[name="attack-tactic"]')?.value??'all';
+ const search=form.querySelector('[name="attack-search"]')?.value??'';
+ const techniques=listTacticTechniques(catalog,tactic,search);
+ const picker=form.querySelector('[name="attack-technique"]');
+ if(!picker)return;
+ const selected=picker.value;
+ picker.innerHTML=techniques.length?techniques.map(t=>option(t.id,`${t.name} (${t.id})${t.subtechnique?' · sub-technique':''}`,selected)).join(''):'<option value="">No matching techniques — try another category or search</option>';
+ if(!techniques.some(t=>t.id===selected))picker.selectedIndex=0;
+ const description=form.querySelector('#attack-technique-description'),link=form.querySelector('#attack-technique-link'),count=form.querySelector('#attack-result-count');
+ const technique=techniqueById(catalog,picker.value);
+ if(description)description.textContent=technique?.description||'Choose a technique to see its official description.';
+ if(link){link.hidden=!technique;link.href=technique?.url||'https://attack.mitre.org/';}
+ if(count)count.textContent=`${techniques.length} matching techniques · ${catalog.techniques.length} available in ${ATTACK_DOMAINS.find(d=>d.id===ui.attackDomain)?.label.split(' — ')[0]??'this domain'}`;
+}
 function attackPicker(b,run,revision){
- if(!b.candidates.length)return '<p class="small">Add source evidence first. A technique must be linked to an actual passage.</p>';
- const category=ATTACK_CATEGORIES[0];
- return `<section class="panel attack-picker"><h3>Choose an attacker technique</h3><p class="small">Start with what the attacker was trying to do. Then pick a technique and connect it to the passage that supports it. These are common examples, not the entire ATT&CK catalog.</p>
+ if(!b.candidates.length)return '<section class="panel"><h3>Choose an attacker technique</h3><p>Add a source passage under Evidence before choosing a technique. Each mapping must point to a passage.</p></section>';
+ const domain=ui.attackDomain,catalog=getAttackCatalog(domain);
+ const domainField=select('attack-domain','ATT&CK catalog',ATTACK_DOMAINS.map(d=>[d.id,d.label]),domain);
+ if(!catalog){
+  return `<section class="panel attack-picker"><h3>Find ATT&CK techniques</h3><p>Browse MITRE's complete official v${ATTACK_VERSION} technique catalog, including sub-techniques.</p>${domainField}
+   <p role="status">${h(attackLoadError||'Loading all available tactics and techniques from MITRE… The first download may be large.')}</p>
+   ${attackLoadError?btn('Retry loading catalog','retry-attack','','primary'):'<p class="small">After the first download, a compact catalog is cached in this browser when storage allows.</p>'}
+   <p class="small">Source: <a href="https://github.com/mitre-attack/attack-stix-data" target="_blank" rel="noopener noreferrer">MITRE ATT&CK official dataset</a>.</p></section>`;
+ }
+ const tactic=ui.attackTactic&&catalog.tactics.some(t=>t.id===ui.attackTactic)?ui.attackTactic:'all';
+ const visible=listTacticTechniques(catalog,tactic,'');
+ return `<section class="panel attack-picker"><h3>Find and add an ATT&CK technique</h3>
+ <p class="small">Choose the type of environment, then what the attacker was trying to achieve. Search any of the ${catalog.techniques.length} official techniques and sub-techniques in this catalog. ATT&CK categories describe attacker behavior—not a claim about Zidane.</p>
  <form data-form="attack-add">${hidden('run_id',run.id)}${hidden('revision',revision)}
- ${select('attack-category','1. What was the attacker trying to do?',ATTACK_CATEGORIES.map(t=>[t.id,`${t.name} — ${t.description}`]),category.id)}
- ${select('attack-technique','2. How did they do it?',category.techniques.map(([id,name,description])=>[id,`${name} (${id}) — ${description}`]),category.techniques[0][0])}
- ${select('attack-passage','3. Which report passage supports this?',b.candidates.map(c=>[c.id,c.title]),b.candidates[0].id)}
- ${field('attack-support','4. What in the report supports this?', '',{rows:2,required:true,placeholder:'Explain exactly what the passage reports. If it does not support the technique, do not add it.',help:'Choosing a technique does not confirm it. The analyst must verify the source.'})}
- ${formFooter('Add technique to case','The selected technique is recorded as an analyst mapping, not a verified fact.','plus')}</form></section>`;
+ ${domainField}
+ ${select('attack-tactic','1. Attacker goal / category',[['all','All categories'],...catalog.tactics.map(t=>[t.id,t.name])],tactic,'','Tactics group techniques by the objective an attacker was trying to achieve.')}
+ ${field('attack-search','2. Search techniques (optional)','',{placeholder:'Search by technique name, code or description'})}
+ ${select('attack-technique','3. Select a technique',visible.map(t=>[t.id,`${t.name} (${t.id})${t.subtechnique?' · sub-technique':''}`]),visible[0]?.id??'')}
+ <p id="attack-result-count" class="small">${visible.length} matching techniques · ${catalog.techniques.length} total in this catalog</p>
+ <div class="attack-description"><p id="attack-technique-description">${h(visible[0]?.description||'Select a technique to read about it.')}</p><a id="attack-technique-link" target="_blank" rel="noopener noreferrer" href="${h(visible[0]?.url||'https://attack.mitre.org/')}">Read official MITRE technique</a></div>
+ ${select('attack-passage','4. Which report passage supports it?',b.candidates.map(c=>[c.id,c.title]),b.candidates[0].id)}
+ ${field('attack-support','5. How does that passage support this technique?','',{rows:3,required:true,placeholder:'Quote or explain the relevant behavior in this report. Do not guess.'})}
+ ${formFooter('Add evidence-linked technique','The mapping is your draft assessment and is not verified automatically.','plus')}
+ </form></section>`;
 }
 function guidedAssistantPanel(b,run,section){
  const prompts={
@@ -318,7 +346,7 @@ function analysisPage() {
   out+=`<section class="panel"><div class="assessment-intro"><h2>${title}</h2><p>${description} Use your saved evidence and say when information is unknown.</p></div><form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<fieldset ${done?'disabled':''}>${fields.filter(i=>i<b.ruleset.questions.length).map(i=>summaryAnswerField(b.ruleset.questions[i],i,run.summary[String(i)]??'',b.ruleset.questions_confirmed)).join('')}</fieldset>${done?'<p class="lock-note">Initial answers are frozen. Reviewer changes do not rewrite this summary.</p>':formFooter(isGeneral?'Save case overview':'Save Zidane relevance',next)}</form></section>${guidedAssistantPanel(b,run,isGeneral?'general':'zidane')}`;
  }else if(ui.analysisTab==='attack'){
   const mappings=b.candidates.flatMap(c=>(run.assessments[c.id]?.attack_ids??[]).map(id=>({id,c})));
-  const techniqueName=Object.fromEntries(allAttackTechniques().map(t=>[t.id,t.name]));
+  const techniqueName=Object.fromEntries((getAttackCatalog(ui.attackDomain)?.techniques??[]).map(t=>[t.id,t.name]));
   out+=`<section class="panel"><div class="assessment-intro"><h2>How the attackers operated</h2><p>MITRE ATT&CK is a reference guide to common attacker goals and techniques. Use it to describe what the report actually shows, not to assume the same activity happened at Zidane.</p></div>
   <div class="guide-example"><strong>Example: Valid Accounts (T1078).</strong><p>Attackers may use legitimate account credentials to get or keep access. Only use this label when the source evidence supports it.</p></div>
   <h3>Techniques recorded in this case</h3>
@@ -461,6 +489,7 @@ function render() {
  app.innerHTML=`<div class="app-shell"><aside class="app-sidebar"><a class="sidebar-brand" href="#/overview" data-nav="overview" aria-label="Project Zidane overview"><span class="brand-symbol" aria-hidden="true">Z</span><span><strong>PROJECT ZIDANE</strong><small>Intelligence workspace</small></span></a><nav id="workspace-navigation" class="workspace-navigation ${ui.mobileMenu?'open':''}" aria-label="Primary navigation"><div class="nav-group-label">WORKSPACE</div>${nav(['about','overview','guide','analysis','example','exports'])}<details class="more-tools" ${['review','sources','evidence','cases','configuration','validation'].includes(ui.page)?'open':''}><summary>More tools</summary><div>${nav(['review','sources','evidence','cases','configuration','validation'])}</div></details><div class="sidebar-note">Research prototype<br>Browser-based workspace</div></nav></aside><div class="app-main"><header class="workspace-topbar"><div class="topbar-location"><button class="mobile-menu" type="button" data-action="toggle-menu" aria-label="Toggle navigation" aria-expanded="${ui.mobileMenu}" aria-controls="workspace-navigation">${icon('menu')}</button><span>PROJECT ZIDANE</span><span class="topbar-divider">/</span><strong>${h(pages[ui.page])}</strong></div><div class="topbar-actions"><div class="saved-state" id="save-status"><span class="dot"></span>Saved on this device</div><div class="actor-control"><label for="actor-name">Working as</label><input id="actor-name" name="actor" value="${h(actor)}" aria-label="Analyst or reviewer name" placeholder="Your name" maxlength="80" title="Local analyst or reviewer label; this is not an authenticated account."></div></div></header><main class="content" id="main">${!storage.persistent?alert('This session cannot save to browser storage. Keep a workspace backup before closing the page.','warning'):''}${body}<footer class="application-footer"><span>Project Zidane is fictional. Source evidence and analyst judgments are kept separate.</span><span>Browser-based research prototype</span></footer></main></div></div>${modalHtml()}`;
  setupAssessmentSteps();
  updateStorageStatus();
+ if(ui.page==='analysis'&&ui.analysisTab==='attack')ensureAttackCatalog();
  const dialog=document.querySelector('#editor-dialog');if(dialog){dialog.showModal();dialog.addEventListener('cancel',event=>{event.preventDefault();if(allowLeave()){ui.modal=null;dirty=false;render();}});}
 }
 
@@ -509,19 +538,22 @@ document.addEventListener('submit',async event=>{
  if(kind==='assistant'){await analyzeWithAssistant(form,values);return;}
  if(kind==='attack-add'){
   if(!actor.trim()){notify('Enter your analyst name before adding a technique.',true);return;}
-  const id=String(values['attack-technique']??''),category=String(values['attack-category']??''),passage=String(values['attack-passage']??'');
-  const support=String(values['attack-support']??'').trim(),selection=ATTACK_CATEGORIES.find(c=>c.id===category);
-  if(!selection?.techniques.some(t=>t[0]===id)||!support||support.length>1800){notify('Select a technique and describe what in the source supports it (up to 1,800 characters).',true);return;}
-  const run=repo().get('run',values.run_id).data,baseline=data('baseline',run.baseline_id);
+  const id=String(values['attack-technique']??''),tactic=String(values['attack-tactic']??'all'),passage=String(values['attack-passage']??'');
+  const domain=String(values['attack-domain']??''),support=String(values['attack-support']??'').trim();
+  const catalog=getAttackCatalog(domain),selected=techniqueById(catalog,id),category=catalog?.tactics.find(t=>t.id===tactic);
+  if(!selected||domain!==ui.attackDomain||(category&&!selected.tactics.includes(category.shortname))||!support||support.length>1800){
+   notify('Choose a catalog technique and explain which report evidence supports it (up to 1,800 characters).',true);return;
+  }
+  const current=repo().get('run',values.run_id),baseline=data('baseline',current.data.baseline_id);
   if(!baseline.candidates.some(c=>c.id===passage)){notify('Choose a passage from this case.',true);return;}
   await commit(r=>{
    const record=r.get('run',values.run_id),existing=record.data.assessments[passage];
    const a=C.mergedAssessment(existing),marker='ATT&CK '+id+':';
-   if(a.attack_ids.includes(id))throw new Error('This technique is already mapped to that passage. Review the existing assessment instead.');
+   if(a.attack_ids.includes(id))throw new Error('This technique is already mapped to that passage. Review it or remove it before adding it again.');
    a.attack_ids=[...a.attack_ids,id];
-   a.notes=[a.notes,`${marker} ${support}`].filter(Boolean).join('\n');
-   return C.saveAssessment(r,values.run_id,passage,a,actor,revision);
-  },'Technique added to the selected evidence passage. Verify it before using the final report.');
+   a.notes=[a.notes,`${marker} ${selected.name} [${domain}] — ${support}`].filter(Boolean).join('\n');
+   return C.saveAssessment(r,values.run_id,passage,a,actor,record.revision);
+  },'ATT&CK technique mapped to the source passage. Check its accuracy before using the report.');
   return;
  }
  if(!actor.trim()){notify('Enter your analyst or reviewer name before saving.',true);return;}
@@ -578,6 +610,7 @@ document.addEventListener('click',async event=>{
     return C.saveAssessment(r,ui.runId,passage,a,actor,current.revision);
    },'Technique mapping removed.');
   }
+  else if(action==='retry-attack'){attackLoadError='';render();}
   else if(action==='download-volt-example')download('zidane_volt_typhoon_worked_example.md',exampleMarkdown(),'text/markdown;charset=utf-8');
   else if(action==='download-assistant'&&assistantState.result){const r=assistantState.result;download('zidane_ai_draft.txt',`AI draft — check against the source\nCase: ${r.caseName}\nFingerprint: ${r.fingerprint}\nEvidence: ${r.ids.join(', ')}\nModel: ${r.modelLabel}\nQuestion: ${r.question}\n\n${r.answer}\n`,'text/plain;charset=utf-8');}
   else if(action==='goto-import'){navigate('exports');document.querySelector('#import-panel')?.scrollIntoView({block:'center',behavior:'smooth'});}
@@ -608,15 +641,15 @@ document.addEventListener('click',async event=>{
  }catch(error){notify(error.message,true);}
 });
 document.addEventListener('input',event=>{const form=event.target.closest('form[data-form]');if(form&&form.dataset.form!=='assistant'){dirty=true;updateStorageStatus();}if(form?.dataset.form==='create-case'&&event.target.name==='case_url'){const link=form.querySelector('#case-source-link'),url=event.target.value.trim(),valid=C.validUrl(url);link.hidden=!valid;if(valid)link.href=url;else link.removeAttribute('href');}});
+document.addEventListener('input',event=>{
+ if(event.target.name==='attack-search')attackChoices(event.target.closest('form'));
+});
 document.addEventListener('change',async event=>{
  const target=event.target;if(busy)return;
  try{
-  if(target.name==='attack-category'){
-   const category=ATTACK_CATEGORIES.find(t=>t.id===target.value);
-   const technique=target.closest('form')?.querySelector('[name="attack-technique"]');
-   if(category&&technique)technique.innerHTML=category.techniques.map(([id,name,description])=>option(id,`${name} (${id}) — ${description}`,category.techniques[0][0])).join('');
-   return;
-  }
+  if(target.name==='attack-domain'){ui.attackDomain=target.value;ui.attackTactic='all';attackLoadError='';render();return;}
+  if(target.name==='attack-tactic'){ui.attackTactic=target.value;attackChoices(target.closest('form'));return;}
+  if(target.name==='attack-technique'){attackChoices(target.closest('form'));return;}
   if(target.name==='assistant-prompt'){
    const instructions={summary:'Summarize what happened, who or what was targeted, and which facts the saved source passages support. Cite passage IDs and locations.',timeline:'Outline the reported sequence of attacker actions, and distinguish documented facts from unknown details.',map:'Identify any MITRE ATT&CK techniques supported directly by these passages. Explain each candidate technique, its evidence passage and source location. Do not guess IDs; say when none can be verified.',methods:'Explain the attacker methods in everyday language, using only the saved report passages.',connection:'Based on the evidence and Zidane company context, explain possible exposure and what assumptions are still unconfirmed.',actions:'Suggest two specific defensive checks for Zidane that logically follow from the evidence. Name missing information and avoid claiming Zidane was targeted.'};
    const question=target.closest('form')?.querySelector('[name="assistant-question"]');if(question)question.value=instructions[target.value]??question.value;
