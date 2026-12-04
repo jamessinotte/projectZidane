@@ -141,7 +141,7 @@ function snapshotDetails(b){return `<details><summary>Read saved company context
 
 function intelligencePage(){
  const view=buildIntelligence(repo(),ui.triageCapacity);
- return dashboardHtml(view,ui.triageFilter,actor,triageAi,{h,head,stats,btn,badge,select,table,empty,alert});
+ return '<div class="intelligence-dashboard">'+dashboardHtml(view,ui.triageFilter,actor,triageAi,{h,head,stats,btn,badge,select,table,empty,alert})+'</div>';
 }
 async function analyzeTriage(form,values){
  if(triageAi.pending||assistant.running||assistantState.pending){notify('Finish the active local AI request before starting another.',true);return;}
