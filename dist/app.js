@@ -6,7 +6,7 @@ import {clientReport, clientReportMarkdown} from './report.js';
 import {ATTACK_VERSION,ATTACK_DOMAINS,getAttackCatalog,loadAttackCatalog,listTacticTechniques,techniqueById} from './attack-catalog.js';
 
 const app = document.querySelector('#app');
-const pages = {about:'About Zidane',overview:'Start',guide:'Project guide',example:'Worked example',sources:'Source reports',evidence:'Add evidence',cases:'Saved cases',analysis:'Analyze',review:'Review',configuration:'Profile & rules',validation:'Compare analyses',exports:'Export & backup'};
+const pages = {about:'About Zidane',overview:'Start',guide:'Project guide',attackLibrary:'ATT&CK library',example:'Worked example',sources:'Source reports',evidence:'Add evidence',cases:'Saved cases',analysis:'Analyze',review:'Review',configuration:'Profile & rules',validation:'Compare analyses',exports:'Export & backup'};
 const paths = {
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  book:'M4 3h13a3 3 0 0 1 3 3v15H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3M6 17h14M7 7h8M7 11h6',
@@ -142,7 +142,7 @@ function overviewPage() {
  const rows=cases.slice(0,6).map(r=>{const b=r.data,source=Object.values(b.sources)[0];return `<article class="simple-case"><div><h3>${h(b.campaign)}</h3><p>${h(source?.publisher??b.name)} · ${b.candidates.length} source passage${b.candidates.length===1?'':'s'}</p><span class="small">${h(source?.coverage??'not reviewed')} report coverage</span></div>${btn('Start analysis','new-run',`data-case="${h(b.id)}"`,'small')}</article>`;}).join('');
  return `<div class="simple-overview"><header class="overview-heading"><div><div class="overline">PROJECT ZIDANE · CTI FILTER</div><h1>What matters to Zidane?</h1><p>Turn a threat report into a clear, useful assessment for the fictional microreactor project.</p></div></header>
  <div class="start-path"><div><span>1</span><strong>Choose a source</strong><small>Open a report and save useful passages.</small></div><div><span>2</span><strong>Make the connection</strong><small>Explain what the behavior could mean for Zidane.</small></div><div><span>3</span><strong>Share the result</strong><small>Summarize what matters and what is unknown.</small></div></div>
- <div class="simple-layout"><div><section class="workspace-section"><div class="section-bar"><div><h2>Choose a case</h2><p>Use a starter or create a case from your own report.</p></div>${btn('Create a case','create-case','','primary','plus')}</div><div class="simple-cases">${rows||'<p class="workspace-empty">Create a case to begin.</p>'}</div><div class="simple-footnote">Cases contain selected passages, not the complete report. Open the source for context.</div></section><section class="worked-link"><div><h2>See a complete example</h2><p>Follow four Volt Typhoon behaviors from the source to a Zidane client summary.</p></div>${btn('View Volt Typhoon example','navigate','data-page="example"','small')}</section>
+ <div class="simple-layout"><div><section class="workspace-section"><div class="section-bar"><div><h2>Choose a case</h2><p>Use a starter or create a case from your own report.</p></div>${btn('Create a case','create-case','','primary','plus')}</div><div class="simple-cases">${rows||'<p class="workspace-empty">Create a case to begin.</p>'}</div><div class="simple-footnote">Cases contain selected passages, not the complete report. Open the source for context.</div></section><section class="worked-link"><div><h2>Explore attacker techniques</h2><p>Browse the complete MITRE ATT&CK library and learn what different cybersecurity techniques mean.</p></div>${btn('Browse ATT&CK library','navigate','data-page="attackLibrary"','small')}</section><section class="worked-link"><div><h2>See a complete example</h2><p>Follow four Volt Typhoon behaviors from the source to a Zidane client summary.</p></div>${btn('View Volt Typhoon example','navigate','data-page="example"','small')}</section>
  <section class="workspace-section recent-work"><div class="section-bar"><div><h2>Your analyses</h2><p>Continue work saved in this browser.</p></div>${mine.length?textBtn('See all','navigate','data-page="analysis"'):''}</div>${mine.length?runTable(mine.slice(0,6)):`<div class="workspace-empty"><p>No analyses yet.</p><span>Choose a case above to start.</span></div>`}</section></div>
  <aside class="overview-side"><section class="side-section"><div class="side-label">START HERE</div><h2>New to the project?</h2><p>Read a quick overview of Zidane's mission before you begin.</p>${textBtn('About Zidane','navigate','data-page="about"')}</section><section class="side-section"><h2>Keep assumptions clear</h2><p>Zidane is fictional. A reported attack does not establish that it has the same systems or was targeted.</p></section><section class="side-section"><h2>How MISP fits</h2><p>MISP organizes and shares threat intelligence. This prototype saves your work locally and can prepare a MISP file after review.</p></section></aside></div></div>`;
 }
@@ -232,10 +232,10 @@ function ensureAttackCatalog(){
  attackLoading=loadAttackCatalog(domain);
  attackLoading.then(()=>{
   attackLoadError='';
-  if(ui.page==='analysis'&&ui.analysisTab==='attack')render();
+  if((ui.page==='analysis'&&ui.analysisTab==='attack')||ui.page==='attackLibrary')render();
  }).catch(e=>{
   attackLoadError=e.message||'Unable to load the official MITRE ATT&CK catalog.';
-  if(ui.page==='analysis'&&ui.analysisTab==='attack')render();
+  if((ui.page==='analysis'&&ui.analysisTab==='attack')||ui.page==='attackLibrary')render();
  }).finally(()=>{attackLoading=null;});
 }
 function attackChoices(form){
@@ -280,6 +280,32 @@ function attackPicker(b,run,revision){
  ${field('attack-support','5. How does that passage support this technique?','',{rows:3,required:true,placeholder:'Quote or explain the relevant behavior in this report. Do not guess.'})}
  ${formFooter('Add evidence-linked technique','The mapping is your draft assessment and is not verified automatically.','plus')}
  </form></section>`;
+}
+
+function attackLibraryPage(){
+ const catalog=getAttackCatalog(ui.attackDomain);
+ let out=head('CYBERSECURITY REFERENCE','MITRE ATT&CK library','Browse the complete official ATT&CK v'+ATTACK_VERSION+' catalog. Select an environment, an attacker goal and a technique. No prior knowledge is required.');
+ out+=`<section class="panel"><h2>What is MITRE ATT&CK?</h2><p>ATT&CK organizes the actions and methods commonly observed in real-world cyber intrusions. A tactic is an attacker goal (for example, gaining access); a technique describes how they try to achieve it. Choosing one does not mean it occurred in your case.</p>
+ <p class="small">Available catalogs: Enterprise (business IT), Industrial Control Systems (industrial operations), and Mobile (phones and tablets). All current techniques and sub-techniques are loaded directly from MITRE's official v${ATTACK_VERSION} dataset, not from a short curated list.</p></section>`;
+ if(!catalog){
+  out+=`<section class="panel"><h2>Browse techniques</h2>${select('attack-domain','ATT&CK catalog',ATTACK_DOMAINS.map(d=>[d.id,d.label]),ui.attackDomain)}
+  <p role="status">${h(attackLoadError||'Loading the full MITRE catalog…')}</p>${attackLoadError?btn('Retry catalog download','retry-attack','','primary'):''}
+  <p class="small">The first download may be large. It is cached in this browser when storage is available.</p></section>`;
+ }else{
+  const tactic=ui.attackTactic&&catalog.tactics.some(t=>t.id===ui.attackTactic)?ui.attackTactic:'all';
+  const matches=listTacticTechniques(catalog,tactic);
+  out+=`<section class="panel"><h2>Browse all techniques</h2><form data-form="attack-browse">
+   ${select('attack-domain','Environment',ATTACK_DOMAINS.map(d=>[d.id,d.label]),ui.attackDomain)}
+   ${select('attack-tactic','Attacker goal / category',[['all','All categories'],...catalog.tactics.map(t=>[t.id,t.name])],tactic)}
+   ${field('attack-search','Search (optional)','',{placeholder:'Technique name, ID or description'})}
+   ${select('attack-technique','Technique or sub-technique',matches.map(t=>[t.id,`${t.name} (${t.id})`]),matches[0]?.id??'')}
+   <p class="small" id="attack-result-count">${matches.length} matching techniques · ${catalog.techniques.length} total in this catalog</p>
+   <div class="attack-description"><p id="attack-technique-description">${h(matches[0]?.description||'Select a technique to read its description.')}</p>
+   <a id="attack-technique-link" href="${h(matches[0]?.url||'https://attack.mitre.org/')}" target="_blank" rel="noopener noreferrer">Read official MITRE technique</a></div></form>
+   <p class="small">Source: <a href="https://github.com/mitre-attack/attack-stix-data" target="_blank" rel="noopener noreferrer">MITRE ATT&CK STIX data</a>, version ${ATTACK_VERSION}. Deprecated and revoked entries are excluded.</p></section>`;
+ }
+ out+=`<section class="panel"><h2>Connect a technique to a case</h2><p>To record an ATT&CK technique, open a case, select its ATT&CK techniques tab, then link the technique to the source passage that supports it.</p><div class="button-row">${btn('Open ATT&CK analysis','open-attack','','primary','arrow')}${btn('Create a case','create-case','','small','plus')}</div></section>`;
+ return out;
 }
 function guidedAssistantPanel(b,run,section){
  const prompts={
@@ -508,13 +534,13 @@ function showAssessmentStep(form,step) {
  const save=form.querySelector('.form-footer button[type="submit"]');if(save)save.innerHTML=`${icon('check')}${ui.assessmentStep===3?'Save assessment':'Save progress'}`;
 }
 function render() {
- const icons={about:'info',overview:'grid',guide:'info',example:'book',sources:'book',evidence:'file',cases:'layers',analysis:'compass',review:'check',configuration:'sliders',validation:'chart',exports:'download'};
+ const icons={attackLibrary:'layers',about:'info',overview:'grid',guide:'info',example:'book',sources:'book',evidence:'file',cases:'layers',analysis:'compass',review:'check',configuration:'sliders',validation:'chart',exports:'download'};
  const nav=(keys)=>keys.map(key=>`<a href="#/${key}" data-nav="${key}" class="nav-link ${ui.page===key?'active':''}" ${ui.page===key?'aria-current="page"':''}>${icon(icons[key])}${pages[key]}</a>`).join('');
- let body;try{body=({about:aboutPage,overview:overviewPage,guide:guidePage,example:examplePage,sources:sourcesPage,evidence:evidencePage,cases:casesPage,analysis:analysisPage,review:reviewPage,configuration:configurationPage,validation:validationPage,exports:exportsPage}[ui.page]??overviewPage)();}catch(error){body=head('Workspace','Unable to display this view','Your saved data is still available.')+alert(h(error.message),'error')+btn('Download backup','backup','','','download');}
- app.innerHTML=`<div class="app-shell"><aside class="app-sidebar"><a class="sidebar-brand" href="#/overview" data-nav="overview" aria-label="Project Zidane overview"><span class="brand-symbol" aria-hidden="true">Z</span><span><strong>PROJECT ZIDANE</strong><small>Intelligence workspace</small></span></a><nav id="workspace-navigation" class="workspace-navigation ${ui.mobileMenu?'open':''}" aria-label="Primary navigation"><div class="nav-group-label">WORKSPACE</div>${nav(['about','overview','guide','analysis','example','exports'])}<details class="more-tools" ${['review','sources','evidence','cases','configuration','validation'].includes(ui.page)?'open':''}><summary>More tools</summary><div>${nav(['review','sources','evidence','cases','configuration','validation'])}</div></details><div class="sidebar-note">Research prototype<br>Browser-based workspace</div></nav></aside><div class="app-main"><header class="workspace-topbar"><div class="topbar-location"><button class="mobile-menu" type="button" data-action="toggle-menu" aria-label="Toggle navigation" aria-expanded="${ui.mobileMenu}" aria-controls="workspace-navigation">${icon('menu')}</button><span>PROJECT ZIDANE</span><span class="topbar-divider">/</span><strong>${h(pages[ui.page])}</strong></div><div class="topbar-actions"><div class="saved-state" id="save-status"><span class="dot"></span>Saved on this device</div><div class="actor-control"><label for="actor-name">Working as</label><input id="actor-name" name="actor" value="${h(actor)}" aria-label="Analyst or reviewer name" placeholder="Your name" maxlength="80" title="Local analyst or reviewer label; this is not an authenticated account."></div></div></header><main class="content" id="main">${!storage.persistent?alert('This session cannot save to browser storage. Keep a workspace backup before closing the page.','warning'):''}${body}<footer class="application-footer"><span>Project Zidane is fictional. Source evidence and analyst judgments are kept separate.</span><span>Browser-based research prototype</span></footer></main></div></div>${modalHtml()}`;
+ let body;try{body=({attackLibrary:attackLibraryPage,about:aboutPage,overview:overviewPage,guide:guidePage,example:examplePage,sources:sourcesPage,evidence:evidencePage,cases:casesPage,analysis:analysisPage,review:reviewPage,configuration:configurationPage,validation:validationPage,exports:exportsPage}[ui.page]??overviewPage)();}catch(error){body=head('Workspace','Unable to display this view','Your saved data is still available.')+alert(h(error.message),'error')+btn('Download backup','backup','','','download');}
+ app.innerHTML=`<div class="app-shell"><aside class="app-sidebar"><a class="sidebar-brand" href="#/overview" data-nav="overview" aria-label="Project Zidane overview"><span class="brand-symbol" aria-hidden="true">Z</span><span><strong>PROJECT ZIDANE</strong><small>Intelligence workspace</small></span></a><nav id="workspace-navigation" class="workspace-navigation ${ui.mobileMenu?'open':''}" aria-label="Primary navigation"><div class="nav-group-label">WORKSPACE</div>${nav(['about','overview','guide','attackLibrary','analysis','example','exports'])}<details class="more-tools" ${['review','sources','evidence','cases','configuration','validation'].includes(ui.page)?'open':''}><summary>More tools</summary><div>${nav(['review','sources','evidence','cases','configuration','validation'])}</div></details><div class="sidebar-note">Research prototype<br>Browser-based workspace</div></nav></aside><div class="app-main"><header class="workspace-topbar"><div class="topbar-location"><button class="mobile-menu" type="button" data-action="toggle-menu" aria-label="Toggle navigation" aria-expanded="${ui.mobileMenu}" aria-controls="workspace-navigation">${icon('menu')}</button><span>PROJECT ZIDANE</span><span class="topbar-divider">/</span><strong>${h(pages[ui.page])}</strong></div><div class="topbar-actions"><div class="saved-state" id="save-status"><span class="dot"></span>Saved on this device</div><div class="actor-control"><label for="actor-name">Working as</label><input id="actor-name" name="actor" value="${h(actor)}" aria-label="Analyst or reviewer name" placeholder="Your name" maxlength="80" title="Local analyst or reviewer label; this is not an authenticated account."></div></div></header><main class="content" id="main">${!storage.persistent?alert('This session cannot save to browser storage. Keep a workspace backup before closing the page.','warning'):''}${body}<footer class="application-footer"><span>Project Zidane is fictional. Source evidence and analyst judgments are kept separate.</span><span>Browser-based research prototype</span></footer></main></div></div>${modalHtml()}`;
  setupAssessmentSteps();
  updateStorageStatus();
- if(ui.page==='analysis'&&ui.analysisTab==='attack')ensureAttackCatalog();
+ if((ui.page==='analysis'&&ui.analysisTab==='attack')||ui.page==='attackLibrary')ensureAttackCatalog();
  const dialog=document.querySelector('#editor-dialog');if(dialog){dialog.showModal();dialog.addEventListener('cancel',event=>{event.preventDefault();if(allowLeave()){ui.modal=null;dirty=false;render();}});}
 }
 
@@ -620,6 +646,7 @@ document.addEventListener('click',async event=>{
    const form=target.closest('form[data-form="assessment"]'),step=action==='assessment-step'?Number(target.dataset.step):ui.assessmentStep+(action==='assessment-next'?1:-1);showAssessmentStep(form,step);
   }
   else if(action==='navigate')navigate(target.dataset.page);
+  else if(action==='open-attack')navigate('analysis',{analysisTab:'attack',runId:ownRuns()[0]?.id??null});
   else if(action==='toggle-menu'){ui.mobileMenu=!ui.mobileMenu;document.querySelector('#workspace-navigation')?.classList.toggle('open',ui.mobileMenu);target.setAttribute('aria-expanded',String(ui.mobileMenu));}
   else if(action==='backup')backup();
   else if(action==='print-client-report')window.print();
