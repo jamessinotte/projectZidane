@@ -222,6 +222,37 @@ function assistantPanel(b,c,run) {
  </div></details>`;
 }
 
+
+const ATTACK_CATEGORIES=[
+ {id:'TA0043',name:'Reconnaissance',description:'Research the target before an attack',techniques:[['T1595','Active Scanning','Probe systems for exposed services']]},
+ {id:'TA0042',name:'Resource Development',description:'Prepare resources for an attack',techniques:[['T1583','Acquire Infrastructure','Obtain servers or domains for an operation']]},
+ {id:'TA0001',name:'Initial Access',description:'Get into a system or network',techniques:[['T1566','Phishing','Use deceptive messages to gain access'],['T1190','Exploit Public-Facing Application','Abuse a vulnerability in a public-facing service']]},
+ {id:'TA0002',name:'Execution',description:'Run commands or programs',techniques:[['T1059','Command and Scripting Interpreter','Run commands or scripts on a system']]},
+ {id:'TA0003',name:'Persistence',description:'Keep access over time',techniques:[['T1078','Valid Accounts','Abuse real account credentials'],['T1098','Account Manipulation','Change accounts to maintain access']]},
+ {id:'TA0004',name:'Privilege Escalation',description:'Get more powerful permissions',techniques:[['T1068','Exploitation for Privilege Escalation','Use a vulnerability to gain higher privileges']]},
+ {id:'TA0005',name:'Stealth',description:'Conceal attacker activity',techniques:[['T1036','Masquerading','Make a malicious item look legitimate']]},
+ {id:'TA0112',name:'Defense Impairment',description:'Disrupt protective or monitoring tools',techniques:[['T1562','Impair Defenses','Disable or interfere with security controls']]},
+ {id:'TA0006',name:'Credential Access',description:'Get passwords or other credentials',techniques:[['T1110','Brute Force','Try credentials repeatedly'],['T1003','OS Credential Dumping','Extract credentials from a system']]},
+ {id:'TA0007',name:'Discovery',description:'Find accounts and systems',techniques:[['T1087','Account Discovery','Identify available user accounts'],['T1018','Remote System Discovery','Identify other systems on the network']]},
+ {id:'TA0008',name:'Lateral Movement',description:'Move between systems',techniques:[['T1021','Remote Services','Use remote access to reach another system']]},
+ {id:'TA0009',name:'Collection',description:'Gather useful data',techniques:[['T1005','Data from Local System','Collect files from a local device']]},
+ {id:'TA0011',name:'Command and Control',description:'Communicate with compromised systems',techniques:[['T1071','Application Layer Protocol','Use common network protocols to communicate']]},
+ {id:'TA0010',name:'Exfiltration',description:'Move stolen data out',techniques:[['T1041','Exfiltration Over C2 Channel','Send data through an attacker communication channel']]},
+ {id:'TA0040',name:'Impact',description:'Disrupt or damage systems and data',techniques:[['T1486','Data Encrypted for Impact','Encrypt data to interfere with operations'],['T1490','Inhibit System Recovery','Prevent systems from being easily restored']]}
+];
+const allAttackTechniques=()=>ATTACK_CATEGORIES.flatMap(cat=>cat.techniques.map(([id,name,description])=>({id,name,description,category:cat.name})));
+const attackTechnique=id=>allAttackTechniques().find(t=>t.id===id);
+function attackPicker(b,run,revision){
+ if(!b.candidates.length)return '<p class="small">Add source evidence first. A technique must be linked to an actual passage.</p>';
+ const category=ATTACK_CATEGORIES[0];
+ return `<section class="panel attack-picker"><h3>Choose an attacker technique</h3><p class="small">Start with what the attacker was trying to do. Then pick a technique and connect it to the passage that supports it. These are common examples, not the entire ATT&CK catalog.</p>
+ <form data-form="attack-add">${hidden('run_id',run.id)}${hidden('revision',revision)}
+ ${select('attack-category','1. What was the attacker trying to do?',ATTACK_CATEGORIES.map(t=>[t.id,`${t.name} — ${t.description}`]),category.id)}
+ ${select('attack-technique','2. How did they do it?',category.techniques.map(([id,name,description])=>[id,`${name} (${id}) — ${description}`]),category.techniques[0][0])}
+ ${select('attack-passage','3. Which report passage supports this?',b.candidates.map(c=>[c.id,c.title]),b.candidates[0].id)}
+ ${field('attack-support','4. What in the report supports this?', '',{rows:2,required:true,placeholder:'Explain exactly what the passage reports. If it does not support the technique, do not add it.',help:'Choosing a technique does not confirm it. The analyst must verify the source.'})}
+ ${formFooter('Add technique to case','The selected technique is recorded as an analyst mapping, not a verified fact.','plus')}</form></section>`;
+}
 function guidedAssistantPanel(b,run,section){
  const prompts={
   general:[['summary','Summarize what happened, who or what was targeted, and which facts the saved source passages support. Cite passage IDs and locations.'],['timeline','Outline the reported sequence of attacker actions, and distinguish documented facts from unknown details.']],
@@ -287,12 +318,14 @@ function analysisPage() {
   out+=`<section class="panel"><div class="assessment-intro"><h2>${title}</h2><p>${description} Use your saved evidence and say when information is unknown.</p></div><form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<fieldset ${done?'disabled':''}>${fields.filter(i=>i<b.ruleset.questions.length).map(i=>summaryAnswerField(b.ruleset.questions[i],i,run.summary[String(i)]??'',b.ruleset.questions_confirmed)).join('')}</fieldset>${done?'<p class="lock-note">Initial answers are frozen. Reviewer changes do not rewrite this summary.</p>':formFooter(isGeneral?'Save case overview':'Save Zidane relevance',next)}</form></section>${guidedAssistantPanel(b,run,isGeneral?'general':'zidane')}`;
  }else if(ui.analysisTab==='attack'){
   const mappings=b.candidates.flatMap(c=>(run.assessments[c.id]?.attack_ids??[]).map(id=>({id,c})));
-  const techniqueName={'T1078':'Valid Accounts','T1059':'Command and Scripting Interpreter','T1021':'Remote Services','T1098':'Account Manipulation','T1047':'Windows Management Instrumentation','T1562':'Impair Defenses','T1105':'Ingress Tool Transfer'};
+  const techniqueName=Object.fromEntries(allAttackTechniques().map(t=>[t.id,t.name]));
   out+=`<section class="panel"><div class="assessment-intro"><h2>How the attackers operated</h2><p>MITRE ATT&CK is a reference guide to common attacker goals and techniques. Use it to describe what the report actually shows, not to assume the same activity happened at Zidane.</p></div>
   <div class="guide-example"><strong>Example: Valid Accounts (T1078).</strong><p>Attackers may use legitimate account credentials to get or keep access. Only use this label when the source evidence supports it.</p></div>
   <h3>Techniques recorded in this case</h3>
-  ${mappings.length?mappings.map(({id,c})=>`<article class="simple-case"><div><h3>${h(techniqueName[id]??'Recorded technique')} · ${h(id)}</h3><p>From passage: ${h(c.title)}</p><p class="small">Source evidence: ${h(c.source_location||'Location not recorded')}</p><p class="small">Potential Zidane connection: ${h(run.assessments[c.id]?.connection_reason||'Not yet assessed; do not assume the technique applies to Zidane.')}</p></div>${/^T[0-9]{4}(?:\.[0-9]{3})?$/.test(id)?`<a class="btn small" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/${h(id.replace('.','/'))}/">Read technique</a>`:''}</article>`).join(''):'<p class="small">No ATT&CK techniques have been recorded yet. You can still describe the attacker methods below.</p>'}
-  <p class="small">To add or change a technique ID, open Evidence and use its optional ATT&CK mapping section. Check the original report first. <a href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer">Explore MITRE ATT&CK</a>.</p>
+  ${mappings.length?mappings.map(({id,c})=>`<article class="simple-case"><div><h3>${h(techniqueName[id]??'Recorded technique')} · ${h(id)}</h3><p>From passage: ${h(c.title)}</p><p class="small">Source evidence: ${h(c.source_location||'Location not recorded')}</p><p class="small">Potential Zidane connection: ${h(run.assessments[c.id]?.connection_reason||'Not yet assessed; do not assume the technique applies to Zidane.')}</p>
+ <p class="small">Analyst notes: ${h(run.assessments[c.id]?.notes?.split('\\n').find(line=>line.startsWith('ATT&CK '+id+':'))||'No mapping explanation recorded.')}</p></div>${/^T[0-9]{4}(?:\.[0-9]{3})?$/.test(id)?`<a class="btn small" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/${h(id.replace('.','/'))}/">Read technique</a>`:''}</article>`).join(''):'<p class="small">No ATT&CK techniques have been recorded yet. You can still describe the attacker methods below.</p>'}
+  <p class="small">These are analyst-selected mappings, not automatically confirmed techniques. Review their supporting passages. <a href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer">Browse the full ATT&CK reference</a>.</p>
+  ${!done?attackPicker(b,run,r.revision):''}
   ${!done?`<form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}${summaryAnswerField(b.ruleset.questions[3]??'What methods did the attackers use?',3,run.summary['3']??'',true)}${formFooter('Save attacker methods','This answer will appear in your final case report.')}</form>`:`<h3>Your description of the attacker methods</h3><p>${h(run.summary['3']||'Not yet recorded.')}</p>`}
   </section>${guidedAssistantPanel(b,run,'attack')}`;
  }else if(ui.analysisTab==='report'){
@@ -473,6 +506,22 @@ document.addEventListener('submit',async event=>{
  const form=event.target.closest('form[data-form]');if(!form)return;event.preventDefault();if(busy)return;
  const values=Object.fromEntries(new FormData(form)),revision=Number(values.revision??0),kind=form.dataset.form;
  if(kind==='assistant'){await analyzeWithAssistant(form,values);return;}
+ if(kind==='attack-add'){
+  const id=String(values['attack-technique']??''),category=String(values['attack-category']??''),passage=String(values['attack-passage']??'');
+  const support=String(values['attack-support']??'').trim(),selection=ATTACK_CATEGORIES.find(c=>c.id===category);
+  if(!selection?.techniques.some(t=>t[0]===id)||!support||support.length>1800){notify('Select a technique and describe what in the source supports it (up to 1,800 characters).',true);return;}
+  const run=repo().get('run',values.run_id).data,baseline=data('baseline',run.baseline_id);
+  if(!baseline.candidates.some(c=>c.id===passage)){notify('Choose a passage from this case.',true);return;}
+  await commit(r=>{
+   const record=r.get('run',values.run_id),existing=record.data.assessments[passage];
+   const a=C.mergedAssessment(existing),marker='ATT&CK '+id+':';
+   if(a.attack_ids.includes(id))throw new Error('This technique is already mapped to that passage. Review the existing assessment instead.');
+   a.attack_ids=[...a.attack_ids,id];
+   a.notes=[a.notes,`${marker} ${support}`].filter(Boolean).join('\\n');
+   return C.saveAssessment(r,values.run_id,passage,a,actor,revision);
+  },'Technique added to the selected evidence passage. Verify it before using the final report.');
+  return;
+ }
  if(!actor.trim()){notify('Enter your analyst or reviewer name before saving.',true);return;}
  if(kind==='paste-import'){try{stageImportFiles([{name:'Pasted JSON',payload:JSON.parse(values.json)}]);}catch(error){notify(error.message,true);}return;}
  try{
@@ -549,6 +598,12 @@ document.addEventListener('input',event=>{const form=event.target.closest('form[
 document.addEventListener('change',async event=>{
  const target=event.target;if(busy)return;
  try{
+  if(target.name==='attack-category'){
+   const category=ATTACK_CATEGORIES.find(t=>t.id===target.value);
+   const technique=target.closest('form')?.querySelector('[name="attack-technique"]');
+   if(category&&technique)technique.innerHTML=category.techniques.map(([id,name,description])=>option(id,`${name} (${id}) — ${description}`,category.techniques[0][0])).join('');
+   return;
+  }
   if(target.name==='assistant-prompt'){
    const instructions={summary:'Summarize what happened, who or what was targeted, and which facts the saved source passages support. Cite passage IDs and locations.',timeline:'Outline the reported sequence of attacker actions, and distinguish documented facts from unknown details.',map:'Identify any MITRE ATT&CK techniques supported directly by these passages. Explain each candidate technique, its evidence passage and source location. Do not guess IDs; say when none can be verified.',methods:'Explain the attacker methods in everyday language, using only the saved report passages.',connection:'Based on the evidence and Zidane company context, explain possible exposure and what assumptions are still unconfirmed.',actions:'Suggest two specific defensive checks for Zidane that logically follow from the evidence. Name missing information and avoid claiming Zidane was targeted.'};
    const question=target.closest('form')?.querySelector('[name="assistant-question"]');if(question)question.value=instructions[target.value]??question.value;
