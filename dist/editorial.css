@@ -365,3 +365,39 @@ summary{font-size:.875rem;color:#32687f;font-weight:600}
 .intelligence-dashboard .decision-guide{margin:16px 0}
 .intelligence-dashboard .decision-guide strong{display:block;margin-top:12px}
 @media(max-width:650px){.intelligence-dashboard td{min-width:140px}.intelligence-dashboard .table-title{min-width:210px}}
+
+/* Simple intelligence and export screens. */
+.triage-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:12px 0 20px}
+.triage-steps>div{background:#fff;border:1px solid #d4e5ee;border-radius:9px;padding:16px}
+.triage-steps span{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#dff1fa;color:#24617f;font-weight:700;margin-right:8px}
+.triage-steps strong{font-size:.95rem;color:#254b60}
+.triage-steps p{margin:9px 0 0;color:#547386;font-size:.82rem;line-height:1.55}
+.triage-summary{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.triage-summary>div:first-child{flex:1;min-width:230px}
+.triage-section-head{margin-top:0}
+.triage-filters{margin:14px 0 5px}
+.triage-report-list{display:grid;gap:13px}
+.triage-report-card{background:#fff;border:1px solid #d5e5ee;border-radius:9px;padding:20px}
+.triage-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:15px}
+.triage-card-top h3{font-size:1.04rem;margin:4px 0 9px;line-height:1.45;color:#254b60}
+.triage-report-card .triage-kicker{font-size:.75rem;color:#587a8c;font-weight:600;margin:0}
+.triage-report-card p{line-height:1.65}
+.triage-meta{display:flex;gap:12px;flex-wrap:wrap;font-size:.76rem;color:#547386;margin:12px 0}
+.triage-meta>span{background:#f0f7fb;border-radius:5px;padding:6px 9px}
+.triage-actions{gap:10px;margin:12px 0}
+.triage-actions a{font-size:.8rem}
+.triage-details{border-top:1px solid #e1ecf2;padding-top:10px;margin-top:12px}
+.triage-details p{font-size:.83rem;line-height:1.65}
+.triage-adversaries{display:grid;gap:12px}
+.triage-adversary{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #e2edf2;padding:8px 0}
+.triage-adversary p{font-size:.79rem;margin:5px 0;color:#58778a}
+.misp-export-card{border:1px solid #bcdde9;background:#f7fcff}
+.misp-export-card h2{margin-bottom:7px}
+.misp-export-card p,.misp-export-card li{line-height:1.65}
+.misp-export-progress{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.misp-export-progress>div{background:white;border:1px solid #d9e8f0;border-radius:7px;padding:13px 15px}
+.misp-export-progress strong{display:block;font-size:1.35rem;color:#2a617e}
+.misp-export-progress small{display:block;font-size:.78rem;color:#59778a;margin-top:4px}
+.misp-checklist{padding-left:22px;margin:10px 0 17px}
+@media(max-width:650px){.triage-steps{grid-template-columns:1fr;gap:8px}.triage-steps>div{padding:12px}.triage-steps p{margin:5px 0 0}.triage-card-top{flex-wrap:wrap}.triage-report-card{padding:15px}.triage-summary>div:first-child{min-width:0}.triage-actions .btn{max-width:100%}}
+@media print{.misp-export-card{display:none!important}}
