@@ -323,7 +323,8 @@ function analysisPage() {
   <div class="guide-example"><strong>Example: Valid Accounts (T1078).</strong><p>Attackers may use legitimate account credentials to get or keep access. Only use this label when the source evidence supports it.</p></div>
   <h3>Techniques recorded in this case</h3>
   ${mappings.length?mappings.map(({id,c})=>`<article class="simple-case"><div><h3>${h(techniqueName[id]??'Recorded technique')} · ${h(id)}</h3><p>From passage: ${h(c.title)}</p><p class="small">Source evidence: ${h(c.source_location||'Location not recorded')}</p><p class="small">Potential Zidane connection: ${h(run.assessments[c.id]?.connection_reason||'Not yet assessed; do not assume the technique applies to Zidane.')}</p>
- <p class="small">Analyst notes: ${h(run.assessments[c.id]?.notes?.split('\\n').find(line=>line.startsWith('ATT&CK '+id+':'))||'No mapping explanation recorded.')}</p></div>${/^T[0-9]{4}(?:\.[0-9]{3})?$/.test(id)?`<a class="btn small" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/${h(id.replace('.','/'))}/">Read technique</a>`:''}</article>`).join(''):'<p class="small">No ATT&CK techniques have been recorded yet. You can still describe the attacker methods below.</p>'}
+ <p class="small">Mapping explanation: ${h(run.assessments[c.id]?.notes?.split('\n').find(line=>line.startsWith('ATT&CK '+id+':'))||'No mapping explanation recorded.')}</p>
+ ${!done?btn('Remove mapping','remove-attack-mapping',`data-id="${h(id)}" data-passage="${h(c.id)}"`,'small'):''}</div>${/^T[0-9]{4}(?:\.[0-9]{3})?$/.test(id)?`<a class="btn small" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/${h(id.replace('.','/'))}/">Read technique</a>`:''}</article>`).join(''):'<p class="small">No ATT&CK techniques have been recorded yet. You can still describe the attacker methods below.</p>'}
   <p class="small">These are analyst-selected mappings, not automatically confirmed techniques. Review their supporting passages. <a href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer">Browse the full ATT&CK reference</a>.</p>
   ${!done?attackPicker(b,run,r.revision):''}
   ${!done?`<form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}${summaryAnswerField(b.ruleset.questions[3]??'What methods did the attackers use?',3,run.summary['3']??'',true)}${formFooter('Save attacker methods','This answer will appear in your final case report.')}</form>`:`<h3>Your description of the attacker methods</h3><p>${h(run.summary['3']||'Not yet recorded.')}</p>`}
@@ -507,6 +508,7 @@ document.addEventListener('submit',async event=>{
  const values=Object.fromEntries(new FormData(form)),revision=Number(values.revision??0),kind=form.dataset.form;
  if(kind==='assistant'){await analyzeWithAssistant(form,values);return;}
  if(kind==='attack-add'){
+  if(!actor.trim()){notify('Enter your analyst name before adding a technique.',true);return;}
   const id=String(values['attack-technique']??''),category=String(values['attack-category']??''),passage=String(values['attack-passage']??'');
   const support=String(values['attack-support']??'').trim(),selection=ATTACK_CATEGORIES.find(c=>c.id===category);
   if(!selection?.techniques.some(t=>t[0]===id)||!support||support.length>1800){notify('Select a technique and describe what in the source supports it (up to 1,800 characters).',true);return;}
@@ -517,7 +519,7 @@ document.addEventListener('submit',async event=>{
    const a=C.mergedAssessment(existing),marker='ATT&CK '+id+':';
    if(a.attack_ids.includes(id))throw new Error('This technique is already mapped to that passage. Review the existing assessment instead.');
    a.attack_ids=[...a.attack_ids,id];
-   a.notes=[a.notes,`${marker} ${support}`].filter(Boolean).join('\\n');
+   a.notes=[a.notes,`${marker} ${support}`].filter(Boolean).join('\n');
    return C.saveAssessment(r,values.run_id,passage,a,actor,revision);
   },'Technique added to the selected evidence passage. Verify it before using the final report.');
   return;
@@ -565,6 +567,17 @@ document.addEventListener('click',async event=>{
   else if(action==='backup')backup();
   else if(action==='print-client-report')window.print();
   else if(action==='download-client-report'&&ui.runId){const report=clientReport(C.buildBundle(repo(),ui.runId,true));download('zidane_case_report.md',clientReportMarkdown(report),'text/markdown;charset=utf-8');}
+  else if(action==='remove-attack-mapping'){
+   if(!ui.runId||!id)return;
+   const passage=target.dataset.passage,run=repo().get('run',ui.runId);
+   if(!run.data.assessments[passage]?.attack_ids.includes(id))return;
+   await commit(r=>{
+    const current=r.get('run',ui.runId),a=C.mergedAssessment(current.data.assessments[passage]);
+    a.attack_ids=a.attack_ids.filter(value=>value!==id);
+    a.notes=a.notes.split('\n').filter(line=>!line.startsWith('ATT&CK '+id+':')).join('\n');
+    return C.saveAssessment(r,ui.runId,passage,a,actor,current.revision);
+   },'Technique mapping removed.');
+  }
   else if(action==='download-volt-example')download('zidane_volt_typhoon_worked_example.md',exampleMarkdown(),'text/markdown;charset=utf-8');
   else if(action==='download-assistant'&&assistantState.result){const r=assistantState.result;download('zidane_ai_draft.txt',`AI draft — check against the source\nCase: ${r.caseName}\nFingerprint: ${r.fingerprint}\nEvidence: ${r.ids.join(', ')}\nModel: ${r.modelLabel}\nQuestion: ${r.question}\n\n${r.answer}\n`,'text/plain;charset=utf-8');}
   else if(action==='goto-import'){navigate('exports');document.querySelector('#import-panel')?.scrollIntoView({block:'center',behavior:'smooth'});}
