@@ -413,15 +413,26 @@ function analysisPage() {
  }else if(ui.analysisTab==='attack'){
   const mappings=b.candidates.flatMap(c=>(run.assessments[c.id]?.attack_ids??[]).map(id=>({id,c})));
   const techniqueName=Object.fromEntries((getAttackCatalog(ui.attackDomain)?.techniques??[]).map(t=>[t.id,t.name]));
+  const techniqueLabel=(id,c)=>{
+   const line=(run.assessments[c.id]?.notes??'').split('\n').find(x=>x.startsWith('ATT&CK '+id+':'))??'';
+   const legacyName=line.match(/^ATT&CK T\d{4}(?:\.\d{3})?: (.+?) \[(?:enterprise-attack|ics-attack|mobile-attack)\] — /)?.[1];
+   return techniqueName[id]??legacyName??'Recorded technique';
+  };
+  const draftMethods=mappings.map(({id,c})=>{
+   const entry=(run.assessments[c.id]?.notes??'').split('\n').find(x=>x.startsWith('ATT&CK '+id+':'))??'';
+   const explanation=entry.replace(/^ATT&CK T\d{4}(?:\.\d{3})?:\s*/, '').replace(/^.+? \[(?:enterprise-attack|ics-attack|mobile-attack)\] — /,'');
+   return 'Possible ATT&CK mapping: '+techniqueLabel(id,c)+' ('+id+') — source passage "'+c.title+'"'+(explanation?', supporting observation: '+explanation:'')+'.';
+  }).join('\n');
+
   out+=`<section class="panel"><div class="assessment-intro"><h2>How the attackers operated</h2><p>MITRE ATT&CK is a reference guide to common attacker goals and techniques. Use it to describe what the report actually shows, not to assume the same activity happened at Zidane.</p></div>
   <div class="guide-example"><strong>Example: Valid Accounts (T1078).</strong><p>Attackers may use legitimate account credentials to get or keep access. Only use this label when the source evidence supports it.</p></div>
   <h3>Techniques recorded in this case</h3>
-  ${mappings.length?mappings.map(({id,c})=>`<article class="simple-case"><div><h3>${h(techniqueName[id]??'Recorded technique')} · ${h(id)}</h3><p>From passage: ${h(c.title)}</p><p class="small">Source evidence: ${h(c.source_location||'Location not recorded')}</p><p class="small">Potential Zidane connection: ${h(run.assessments[c.id]?.connection_reason||'Not yet assessed; do not assume the technique applies to Zidane.')}</p>
+  ${mappings.length?mappings.map(({id,c})=>`<article class="simple-case"><div><h3>${h(techniqueLabel(id,c))} · ${h(id)}</h3><p>From passage: ${h(c.title)}</p><p class="small">Source evidence: ${h(c.source_location||'Location not recorded')}</p><p class="small">Potential Zidane connection: ${h(run.assessments[c.id]?.connection_reason||'Not yet assessed; do not assume the technique applies to Zidane.')}</p>
  <p class="small">Mapping explanation: ${h(run.assessments[c.id]?.notes?.split('\n').find(line=>line.startsWith('ATT&CK '+id+':'))||'No mapping explanation recorded.')}</p>
  ${!done?btn('Remove mapping','remove-attack-mapping',`data-id="${h(id)}" data-passage="${h(c.id)}"`,'small'):''}</div>${/^T[0-9]{4}(?:\.[0-9]{3})?$/.test(id)?`<a class="btn small" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/${h(id.replace('.','/'))}/">Read technique</a>`:''}</article>`).join(''):'<p class="small">No ATT&CK techniques have been recorded yet. You can still describe the attacker methods below.</p>'}
   <p class="small">These are analyst-selected mappings, not automatically confirmed techniques. Review their supporting passages. <a href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer">Browse the full ATT&CK reference</a>.</p>
   ${!done?attackPicker(b,run,r.revision):''}
-  ${!done?`<form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}${summaryAnswerField(b.ruleset.questions[3]??'What methods did the attackers use?',3,run.summary['3']??'',true)}${formFooter('Save attacker methods','This answer will appear in your final case report.')}</form>`:`<h3>Your description of the attacker methods</h3><p>${h(run.summary['3']||'Not yet recorded.')}</p>`}
+  ${!done?`<form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<p class="small">This draft is based on the techniques you selected above. Check the source evidence and edit the wording before saving.</p>${summaryAnswerField(b.ruleset.questions[3]??'What methods did the attackers use?',3,run.summary['3']||draftMethods,true)}${formFooter('Save attacker methods','Verify the draft against the original report before including it in Your Report.')}</form>`:`<h3>Your description of the attacker methods</h3><p>${h(run.summary['3']||'Not yet recorded.')}</p>`}
   </section>${guidedAssistantPanel(b,run,'attack')}`;
  }else if(ui.analysisTab==='report'){
   out+=clientReportView(run.id);
