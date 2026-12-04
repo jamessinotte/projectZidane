@@ -85,9 +85,15 @@ export class LocalAssistant {
   }
 
   async ask({baseline, candidateIds, question, model, onProgress = () => {}, onText = () => {}}) {
+    return this.askMessages({messages:makeMessages(baseline,candidateIds,question),model,onProgress,onText});
+  }
+
+  // Fixed structured prompts from the local evidence intake and filtering workflow.
+  async askMessages({messages, model, onProgress = () => {}, onText = () => {}, maxTokens = 650}) {
     if (this.running) throw new Error('Wait for the current analysis to finish.');
     if (!MODELS.some(item => item.id === model)) throw new Error('Choose an available local model.');
-    const messages = makeMessages(baseline, candidateIds, question);
+    if (!Array.isArray(messages)||messages.length!==2||messages[0]?.role!=='system'||messages[1]?.role!=='user'||!messages.every(m=>typeof m.content==='string')||messages.reduce((n,m)=>n+m.content.length,0)>12000) throw new Error('Use a shorter evidence excerpt.');
+    if (!Number.isInteger(maxTokens)||maxTokens<1||maxTokens>1100) throw new Error('Invalid model output limit.');
     this.running = true;
     try {
       if (!this.current || this.current.model !== model) {
@@ -99,7 +105,7 @@ export class LocalAssistant {
       }
       onProgress({text: 'Reading the selected evidence…'});
       const chunks = await this.current.engine.chat.completions.create({
-        messages, temperature: 0.2, max_tokens: 650, stream: true,
+        messages, temperature: 0.2, max_tokens: maxTokens, stream: true,
       });
       let answer = '';
       for await (const chunk of chunks) {
