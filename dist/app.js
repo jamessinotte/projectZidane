@@ -190,6 +190,7 @@ function examplePage(){
  ${exampleAiTip('the case overview','Summarize the incident, identify who was affected, and explain the sequence of documented attacker actions without adding unverified details.')}
  <div class="button-row">${btn('Next: ATT&CK techniques','tab','data-group="exampleTab" data-tab="attack"','primary','arrow')}</div>`;
  const attack=`<section class="panel"><h2>3. How the attack methods map to ATT&CK</h2><p><b>MITRE ATT&CK</b> is a reference that groups attacker goals (tactics) and methods (techniques). Each example below connects a named technique to the cited source passage. Selecting a technique is a judgment that must be checked against the advisory.</p><div class="button-row">${btn('Browse the complete ATT&CK library','navigate','data-page="attackLibrary"','small','book')}</div></section>
+ <section class="panel"><h3>What methods did the attackers use?</h3>${answers([3])}</section>
  <div class="example-findings">${e.findings.map((f,i)=>`<article class="example-finding example-technique"><div class="example-finding-head"><div><span class="eyebrow">${h(f.tactic)} · ${i+1} of ${e.findings.length}</span><h3>${h(f.techniqueName)} (${h(f.technique)})</h3></div><a href="${h(f.techniqueUrl)}" target="_blank" rel="noopener noreferrer">Official technique</a></div><dl>
  <div><dt>Attacker goal</dt><dd>${h(f.attackerGoal)}</dd></div><div><dt>What the report actually describes</dt><dd>${h(f.observation)}</dd></div><div><dt>Supporting evidence</dt><dd>“${h(f.quote)}” · ${sourceLink(f.page,'CISA page '+f.page)}</dd></div><div><dt>Why this technique was selected</dt><dd>${h(f.reviewCheck)}</dd></div></dl><p class="example-check">These four techniques are specific to the selected passages. The ATT&CK library contains many more techniques and sub-techniques.</p></article>`).join('')}</div>
  ${exampleAiTip('ATT&CK mapping','Suggest ATT&CK technique IDs supported by the saved source passages. For each one, cite the passage and explain uncertainty; do not guess.')}
@@ -202,7 +203,7 @@ function examplePage(){
  <div class="button-row">${btn('Next: example report','tab','data-group="exampleTab" data-tab="report"','primary','arrow')}</div>`;
  const report=`<section class="panel example-report"><div class="section-head"><div><h2>5. Example case report</h2><p>This is how the results can be combined into one document.</p></div>${btn('Download example report','download-volt-example','','small','download')}</div>
  <h3>Incident summary</h3><p>${h(e.summary)}</p><div class="example-report-answers">${answers([0,1,2])}</div>
- <hr class="separator"><h3>ATT&CK analysis</h3><p>These are analyst-selected mappings supported by the cited advisory excerpts. Verify them before including them in a final intelligence report.</p>
+ <hr class="separator"><h3>ATT&CK analysis</h3><p>These are analyst-selected mappings supported by the cited advisory excerpts. Verify them before including them in a final intelligence report.</p>${answers([3])}
  ${e.findings.map(f=>`<div class="example-report-line"><strong>${h(f.techniqueName)} (${h(f.technique)})</strong> · ${h(f.tactic)}<p>${h(f.observation)} ${sourceLink(f.page,'Source page '+f.page)}</p><p><b>Source check:</b> ${h(f.reviewCheck)}</p></div>`).join('')}
  <hr class="separator"><h3>Relevance to Zidane</h3><div class="example-rating"><strong>${h(e.rating)}</strong><span>${h(e.ratingReason)}</span></div>${answers([4,5,6])}
  <h3>Recommended checks</h3><ol class="example-actions">${e.actions.map(a=>`<li>${h(a)}</li>`).join('')}</ol>
@@ -225,6 +226,7 @@ function exampleMarkdown(){
  for(const f of e.findings)lines.push(`### ${f.title}`,'',`Source: ${e.sourceUrl}#page=${f.page}`,'',`Excerpt: “${f.quote}”`,'',`Observation: ${f.observation}`,'',`Required access: ${f.access}`,'',`Source check: ${f.reviewCheck}`,'');
  lines.push('## 3. ATT&CK analysis','',
   'These ATT&CK mappings are examples based on selected source excerpts; they must be checked against the original advisory.','');
+ appendAnswers([3]);
  for(const f of e.findings)lines.push(`### ${f.techniqueName} (${f.technique})`,'',`Attacker goal: ${f.tactic} — ${f.attackerGoal}`,'',`MITRE technique reference: ${f.techniqueUrl}`,'',`Evidence: ${f.observation} (${e.sourceUrl}#page=${f.page})`,'',`Mapping rationale and limitation: ${f.reviewCheck}`,'');
  lines.push('## 4. Relevance to Zidane','',`**Assessment:** ${e.rating}`,'',e.ratingReason,'');
  appendAnswers([4,5,6]);
