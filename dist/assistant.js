@@ -50,7 +50,7 @@ export function makeMessages(baseline, candidateIds, question) {
       }),
     };
   }
-  const data = JSON.stringify(context, null, 2);
+  const data = JSON.stringify(context, null, ask.startsWith('[ZIDANE_TRIAGE_V1]') ? 0 : 2);
   // Leave room in the model's 4,096-token window for instructions and an answer.
   if (data.length + ask.length > 9000) {
     throw new Error('The selected context is too long for the local model. Choose one passage or shorten the evidence in a new case.');
