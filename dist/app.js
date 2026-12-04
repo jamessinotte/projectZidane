@@ -2,6 +2,7 @@ import * as C from './core.js';
 import {buildIntelligence,dashboardHtml,exportIntelligence,RELIABILITY,CREDIBILITY,AI_TRIAGE_RULES,sourceKey,sourceGrades} from './intelligence.js';
 import {openStorage, memoryStorage, StaleWorkspaceError} from './storage.js';
 import {LocalAssistant, MODELS} from './assistant.js';
+import {extractMessages,parseExtractedPassages,triageMessages,parseTriageDraft} from './ai-filter.js';
 import {VOLT_EXAMPLE} from './volt-example.js';
 import {clientReport, clientReportMarkdown} from './report.js';
 import {ATTACK_VERSION,ATTACK_DOMAINS,getAttackCatalog,loadAttackCatalog,listTacticTechniques,techniqueById} from './attack-catalog.js';
@@ -600,9 +601,9 @@ function analysisPage() {
   out+=`<section class="panel"><h2>Start this case</h2><p>Zidane is a fictional program developing a transportable microreactor to supply dependable power, including for remote or mission-critical use. Assess the source report against this mission; do not assume Zidane was targeted or uses the same systems.</p>${Object.values(b.sources).map(s=>`<p>${C.validUrl(s.url)?`<a href="${h(s.url)}" target="_blank" rel="noopener noreferrer">${h(s.title)} ↗</a>`:h(s.title)} · ${h(s.publisher)}</p>`).join('')}<div class="button-row">${done?caseStepButton('report','View report'):caseStepButton('assessment',b.candidates.length?'Start reviewing evidence':'Add source evidence')}</div></section>${scenarioGuide(b.profile)}${snapshotDetails(b)}${workflowDetails('caseAboutOpen','More about Zidane','Read the project overview using the context saved with this case.',aboutPage(b.profile,true))}`;
  }else if(ui.analysisTab==='assessment') {
   if(!b.candidates.some(c=>c.id===ui.candidateId))ui.candidateId=b.candidates[0]?.id??null;
-  if(!ui.candidateId){const source=Object.values(b.sources)[0];return out+`<section class="panel empty-source"><h2>Start with your source</h2><p>Open the report, find a passage describing what happened, and add it here. You can add more as you read.</p><div class="button-row">${source&&C.validUrl(source.url)?`<a class="btn small" href="${h(source.url)}" target="_blank" rel="noopener noreferrer">${icon('external')}Open source website</a>`:''}${!done&&source?btn('Add a passage','add-passage',`data-id="${h(run.id)}"`,'primary','plus'):''}</div><p class="small">The app does not automatically read the website. Copy a short passage and describe what it says.</p></section>`;}
+  if(!ui.candidateId){const source=Object.values(b.sources)[0];return out+`<section class="panel empty-source"><h2>Start with your source</h2><p>Open the report, find a passage describing what happened, and add it here. You can add more as you read.</p><div class="button-row">${source&&C.validUrl(source.url)?`<a class="btn small" href="${h(source.url)}" target="_blank" rel="noopener noreferrer">${icon('external')}Open source website</a>`:''}${!done&&source?btn('Add a passage','add-passage',`data-id="${h(run.id)}"`,'primary','plus'):''}</div><p class="small">The app does not automatically read the website. Open the report, then use Add evidence to paste a section and extract passages with AI, or enter them manually.</p></section>`;}
   const c=b.candidates.find(c=>c.id===ui.candidateId),a=run.assessments[c.id];
-  out+=`<div class="toolbar passage-toolbar">${select('active-candidate','Passage to review',b.candidates.map((c,i)=>[c.id,(i+1)+'. '+c.title+' — '+passageState(b,run,c)]),ui.candidateId,'data-change="candidate"')}${a?(a.evaluation.awaiting_decision?badge('unassessed','decision needed'):badge(a.evaluation.decision)):badge('unassessed')}${!done?btn('Add a passage','add-passage',`data-id="${h(run.id)}"`,'small','plus'):''}</div><div class="analysis-workbench"><div class="analysis-evidence">${evidenceBox(c,b.sources[c.source_id])}${exampleForPassage(c,b)}${assistantPanel(b,c,run)}${a?decisionBox(a.evaluation):''}</div><section class="panel assessment-panel">${done?`<div class="lock-note">${icon('lock')}Initial analysis is frozen. Reviewer decisions are recorded separately.</div>${readonlyAssessment(a)}`:assessmentForm(r,b,c)}</section></div>`;
+  out+=`<div class="toolbar passage-toolbar">${select('active-candidate','Passage to review',b.candidates.map((c,i)=>[c.id,(i+1)+'. '+c.title+' — '+passageState(b,run,c)]),ui.candidateId,'data-change="candidate"')}${a?(a.evaluation.awaiting_decision?badge('unassessed','decision needed'):badge(a.evaluation.decision)):badge('unassessed')}${!done?btn('Add a passage','add-passage',`data-id="${h(run.id)}"`,'small','plus'):''}</div><div class="analysis-workbench"><div class="analysis-evidence">${evidenceBox(c,b.sources[c.source_id])}${exampleForPassage(c,b)}${assistantPanel(b,c,run)}${a?decisionBox(a.evaluation):''}</div><section class="panel assessment-panel">${done?`<div class="lock-note">${icon('lock')}Initial analysis is frozen. Reviewer decisions are recorded separately.</div>${readonlyAssessment(a)}`:aiReviewPanel(r,b,c)+`<details data-workflow-detail="manualAssessmentOpen" ${ui.manualAssessmentOpen?'open':''}><summary>Review and edit assessment fields</summary>${assessmentForm(r,b,c)}</details>`}</section></div>`;
  }else if(ui.analysisTab==='general-summary'||ui.analysisTab==='zidane-summary'||ui.analysisTab==='summary') {
   const isGeneral=ui.analysisTab!=='zidane-summary';
   const fields=isGeneral?[0,1,2]:[4,5,6];
@@ -705,6 +706,105 @@ function exportsPage() {
  return out;
 }
 
+let aiAccessCode='',filterBusy=false;
+const aiDrafts=new Map();
+function filterEngineFields(){
+ return select('ai-filter-engine','AI engine',[['cloud','OpenAI (team API credits)'],...MODELS.map(m=>[m.id,'On-device: '+m.label])],'cloud')+'<div data-ai-code-wrap><div class="field"><label for="f-ai-filter-code">Team AI access code</label><input id="f-ai-filter-code" name="ai-filter-code" type="password" autocomplete="off" placeholder="Ask the project owner for the access code"></div><p class="help">OpenAI receives only the selected excerpt and, for assessments, the saved company context and rules. Use public or approved material. Your API key stays on the server.</p></div>';
+}
+
+function aiIntakePanel(){
+ return '<section class="panel" data-ai-intake><h3>Extract evidence with AI</h3><p>Paste a section of the original report. AI proposes up to three quotations and plain-language observations. Check the results before saving.</p>'+field('ai-report-text','Report excerpt','',{rows:7,placeholder:'Paste 40–5,000 characters from the original report.'})+field('ai-report-location','Page, section or paragraph','',{placeholder:'For example: Executive summary, p. 3'})+'<details '+(aiAccessCode?'':'open')+'><summary>AI engine and access</summary>'+filterEngineFields()+'</details><div class="button-row">'+btn('Extract evidence with AI','ai-extract','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><p class="small">Review the editable evidence fields below. For longer reports, repeat with another section.</p></section>';
+}
+
+function aiReviewPanel(record,b,c){
+ const key=record.id+'|'+c.id,entry=aiDrafts.get(key);
+ return '<section class="panel" data-ai-review data-run="'+h(record.id)+'" data-candidate="'+h(c.id)+'"><h2>AI-assisted intelligence filtering</h2><p>Generate a draft interpretation, Zidane relevance, recommended action, and suggested decision. You verify the evidence and approve the assessment.</p><details '+(aiAccessCode?'':'open')+'><summary>AI engine and access</summary>'+filterEngineFields()+'</details><div class="button-row">'+btn('Draft assessment with AI','ai-filter','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><div data-ai-filter-result>'+(entry&&entry.fingerprint===b.fingerprint?aiDraftHtml(entry.draft,b,entry.model):'')+'</div></section>';
+}
+
+function aiDraftHtml(d,b,model){
+ const rows=[['What the report supports',d.evidence_reason],['Possible relevance to Zidane',d.connection_reason],['Potential impact',d.consequence],['Recommended action',d.next_step],['Specific checks',d.solution_specifics],['Unknowns and assumptions',[d.unknowns,d.assumptions].filter(Boolean).join(' ')],['Suggested decision',d.decision_reason]];
+ const assets=d.profile_asset_ids.map(id=>b.profile.assets.find(a=>a.id===id)).filter(Boolean);
+ return '<div class="ai-filter-draft"><h3>AI draft — '+h(title(d.suggested_decision))+'</h3><p class="small">'+h(model)+' · Not verified or saved</p><dl class="guide-definitions">'+rows.filter(([,v])=>v).map(([label,value])=>'<div><dt>'+h(label)+'</dt><dd>'+h(value)+'</dd></div>').join('')+'</dl><p class="small">Relevant company context: '+h(assets.map(a=>a.name+' ('+a.status+')').join(', ')||'No specific profile entries identified')+'. Confidence in evidence: '+h(d.evidence_level)+'; relevance: '+h(d.relevance_level)+'.</p><div class="button-row">'+btn('Use draft in assessment','ai-apply','','primary','arrow')+'</div><p class="help">Review or edit the prefilled fields. The AI cannot mark evidence verified, establish a connection, or choose your final decision.</p></div>';
+}
+
+async function requestFilter(task,payload,panel){
+ if(filterBusy||assistant.running)throw Error('Finish the current AI request first.');
+ const engine=panel.querySelector('[name="ai-filter-engine"]').value;
+ const status=panel.querySelector('[data-ai-filter-status]');
+ const buttons=[...panel.querySelectorAll('[data-action="ai-extract"],[data-action="ai-filter"]')];
+ const code=panel.querySelector('[name="ai-filter-code"]');
+ filterBusy=true;buttons.forEach(b=>b.disabled=true);
+ const setStatus=message=>{if(status?.isConnected)status.textContent=message;};
+ try{
+  if(engine==='cloud'){
+   if(code?.value.trim())aiAccessCode=code.value.trim();
+   if(!aiAccessCode){panel.querySelector('details')?.setAttribute('open','');code?.focus();throw Error('Enter your team AI access code.');}
+   if(code)code.value='';
+   setStatus('Sending selected evidence to OpenAI…');
+   let response;
+   try{response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json','X-Zidane-AI-Code':aiAccessCode},body:JSON.stringify({task,...payload})});}catch{throw Error('The cloud AI service could not be reached. Try the on-device option.');}
+   const result=await response.json().catch(()=>({error:'Cloud AI is not available on this host.'}));
+   if(!response.ok){if(response.status===401)aiAccessCode='';throw Error(result.error||'AI request failed.');}
+   if(!result.draft)throw Error('No usable draft was returned.');
+   return result;
+  }
+  const messages=task==='extract'?extractMessages(payload.report,payload.location):triageMessages(payload.baseline,payload.baseline.candidates.find(c=>c.id===payload.candidateId));
+  setStatus('Preparing on-device model…');
+  const raw=await assistant.askMessages({messages,model:engine,maxTokens:1100,onProgress:r=>setStatus(r.text||'Running local model…')});
+  return {draft:task==='extract'?parseExtractedPassages(raw,payload.report,payload.location):parseTriageDraft(raw,payload.baseline),model:engine};
+ }catch(error){setStatus(error.message);throw error;}finally{filterBusy=false;buttons.forEach(b=>b.disabled=false);}
+}
+
+async function extractIntoCase(target){
+ const panel=target.closest('[data-ai-intake]'),form=panel.closest('form');
+ const report=panel.querySelector('[name="ai-report-text"]').value,location=panel.querySelector('[name="ai-report-location"]').value;
+ extractMessages(report,location);
+ const result=await requestFilter('extract',{report,location},panel);
+ if(!form.isConnected)return;
+ const verified=parseExtractedPassages(JSON.stringify({passages:result.draft.passages}),report,location);
+ const passages=verified.passages;
+ const status=panel.querySelector('[data-ai-filter-status]');
+ if(!passages.length){status.textContent='No exact source quotations were extracted. Try another section or add a passage manually.';return;}
+ const list=form.querySelector('#case-passages');list.closest('details')?.setAttribute('open','');
+ for(const passage of passages){
+  if([...list.querySelectorAll('[data-case-passage] textarea[name^="passage_quote_"]')].some(el=>el.value.trim()===passage.quote))continue;
+  let box=[...list.querySelectorAll('[data-case-passage]')].find(b=>[...b.querySelectorAll('input,textarea')].every(el=>!el.value.trim()));
+  if(!box){const index=Number(form.dataset.nextPassage);form.dataset.nextPassage=String(index+1);list.insertAdjacentHTML('beforeend',newCasePassage(index));box=list.lastElementChild;}
+  const i=box.dataset.casePassage;
+  for(const key of ['title','quote','observation','location'])box.querySelector('[name="passage_'+key+'_'+i+'"]').value=passage[key];
+ }
+ dirty=true;updateStorageStatus();status.textContent='AI-drafted evidence is available below. Check the original text, observation and location before saving.';
+}
+
+async function generateAssessmentDraft(target){
+ const panel=target.closest('[data-ai-review]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id),candidate=b.candidates.find(c=>c.id===panel.dataset.candidate);
+ if(!candidate||record.data.status!=='draft')throw Error('Choose a draft passage.');
+ const baseline={campaign:b.campaign,profile:b.profile,ruleset:b.ruleset,sources:{[candidate.source_id]:b.sources[candidate.source_id]},candidates:[candidate]};
+ const result=await requestFilter('triage',{baseline,candidateId:candidate.id},panel);
+ const d=parseTriageDraft(JSON.stringify(result.draft),baseline);
+ aiDrafts.set(record.id+'|'+candidate.id,{draft:d,model:result.model,fingerprint:b.fingerprint});
+ if(panel.isConnected){panel.querySelector('[data-ai-filter-result]').innerHTML=aiDraftHtml(d,b,result.model);panel.querySelector('[data-ai-filter-status]').textContent='Draft ready. Review it before using it.';}
+}
+
+function applyFilterDraft(target){
+ const panel=target.closest('[data-ai-review]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id);
+ const entry=aiDrafts.get(record.id+'|'+panel.dataset.candidate),form=document.querySelector('form[data-form="assessment"]');
+ if(!entry||entry.fingerprint!==b.fingerprint||!form||form.querySelector('[name="candidate_id"]').value!==panel.dataset.candidate)throw Error('The case changed. Generate a fresh draft.');
+ if(!window.confirm('Fill the assessment fields with this AI draft? Existing unsaved assessment text in these fields may be replaced. Your final decision will remain your own.'))return;
+ const d=entry.draft;
+ const fields=['evidence_reason','required_access','connection_reason','zidane_pathway','targetable_function','consequence','next_step','solution_specifics','defensive_requirement','intelligence_requirement','assumptions','unknowns','evidence_confidence_reason','relevance_confidence_reason','relevance','evidence_level','relevance_level'];
+ for(const key of fields){const el=form.querySelector('[name="'+key+'"]');if(el&&d[key])el.value=d[key];}
+ for(const el of form.querySelectorAll('[name="profile_asset_ids"]'))el.checked=d.profile_asset_ids.includes(el.value);
+ form.querySelector('[name="evidence_status"]').value='unchecked';
+ form.querySelector('[name="connection_status"]').value='unknown';
+ form.querySelector('[name="essential_unknowns"]').checked=true;
+ const choice=form.querySelector('[name="analyst_decision"]');if(choice)choice.value='';
+ const reason=form.querySelector('[name="decision_reason"]');if(reason)reason.value='';
+ const notes=form.querySelector('[name="notes"]');if(notes&&!notes.value.includes('AI-assisted draft'))notes.value=[notes.value,'AI-assisted draft ('+entry.model+'); independently verify source, company connection and decision.'].filter(Boolean).join('\n');
+ const details=form.closest('details');if(details)details.open=true;
+ showAssessmentStep(form,0);dirty=true;updateStorageStatus();form.scrollIntoView({block:'start',behavior:'smooth'});notify('AI draft filled in. Verify the evidence and work through the remaining steps before saving.');
+}
+
 function newCasePassage(index) {
  return `<fieldset class="case-passage" data-case-passage="${index}"><legend>Passage ${index+1}</legend><p class="help">Choose a short piece of the report that you want to assess for Zidane.</p>${field(`passage_title_${index}`,'Short label · optional','',{placeholder:'For example: remote access'})}${field(`passage_quote_${index}`,'Words from the source','',{rows:3,placeholder:'Paste the relevant passage exactly as written.'})}${field(`passage_observation_${index}`,'What happened?','',{rows:3,placeholder:'In your own words, describe what this passage says happened.',help:'This is the observation: a statement about the reported incident, not a claim about Zidane.'})}${field(`passage_location_${index}`,'Source location · optional','',{placeholder:'Page, section or paragraph',help:'A source location is needed to retain a finding and helps someone check it.'})}${index?btn('Remove passage','remove-case-passage','','small'):''}</fieldset>`;
 }
@@ -712,15 +812,15 @@ function modalHtml() {
  if(!ui.modal)return '';const {type,id,caseId}=ui.modal;let heading,body;
  if(type==='create-case'){
   const profiles=records('profile'),rules=records('rules'),prefill=id?records('source').find(r=>r.id===id)?.data:null;heading='Add a report';
-  body=`<p>Name the case and add a link to the cybersecurity report. You can add evidence after creating it.</p><form data-form="create-case" data-next-passage="1">
+  body=`<p>Name the case and add a link to the cybersecurity report. Paste a report excerpt below to extract evidence with AI, or enter passages manually.</p><form data-form="create-case" data-next-passage="1">
    ${field('case_name','Campaign or case name','',{required:true,placeholder:'For example: Volt Typhoon'})}${field('case_url','Report URL',prefill?.url??'',{type:'url',required:true,placeholder:'https://…',help:'Open the report and copy evidence into Zidane.'})}<a class="btn small source-preview" id="case-source-link" target="_blank" rel="noopener noreferrer" ${prefill&&C.validUrl(prefill.url)?'href="'+h(prefill.url)+'"':'hidden'}>Open source website</a>
    <details class="case-optional"><summary>Source details · optional</summary><div class="details-content">${field('case_source_title','Report title',prefill?.title??'',{placeholder:'If different from the case name'})}<div class="form-grid">${field('case_publisher','Publisher',prefill?.publisher??'')}${field('case_published','Publication date',prefill?.published??'',{placeholder:'YYYY-MM-DD or unknown'})}</div></div></details>
-   <details class="case-optional"><summary>Add evidence now · optional</summary><div class="details-content"><p class="help">Already have a passage? Add it here, or do this after creating the case.</p><div id="case-passages">${newCasePassage(0)}</div>${btn('Add another passage','add-case-passage','','small','plus')}</div></details>
+   ${aiIntakePanel()}<details class="case-optional"><summary>Review or add evidence manually</summary><div class="details-content"><p class="help">Already have a passage? Add it here, or do this after creating the case.</p><div id="case-passages">${newCasePassage(0)}</div>${btn('Add another passage','add-case-passage','','small','plus')}</div></details>
    <p class="help">Zidane's company context and analysis guidelines are applied automatically.</p>${hidden('profile_version',preferredVersion(profiles,'slides-2')?.id)}${hidden('rules_version',preferredVersion(rules,'slide-method-2')?.id)}
    ${formFooter('Add report and start analysis','Saved in this browser. Add or assess evidence next.','plus')}</form>`;
  }else if(type==='add-passage'){
-  const record=repo().get('run',id),b=data('baseline',record.data.baseline_id),source=Object.values(b.sources)[0];heading='Add a passage';
-  body=`<p>Copy a short passage that describes a behavior you want to analyze. Your source stays available while you work.</p>${source&&C.validUrl(source.url)?`<p><a href="${h(source.url)}" target="_blank" rel="noopener noreferrer">Open ${h(source.title)}</a></p>`:''}<form data-form="add-passage" data-next-passage="1">${hidden('run_id',id)}${hidden('revision',record.revision)}<div id="case-passages">${newCasePassage(0)}</div>${btn('Add another passage','add-case-passage','','small','plus')}${formFooter('Add to case','The previous case snapshot and any saved assessments stay intact.','plus')}</form>`;
+  const record=repo().get('run',id),b=data('baseline',record.data.baseline_id),source=Object.values(b.sources)[0];heading='Add evidence';
+  body=`<p>Copy a short passage that describes a behavior you want to analyze. Your source stays available while you work.</p>${source&&C.validUrl(source.url)?`<p><a href="${h(source.url)}" target="_blank" rel="noopener noreferrer">Open ${h(source.title)}</a></p>`:''}<form data-form="add-passage" data-next-passage="1">${hidden('run_id',id)}${hidden('revision',record.revision)}${aiIntakePanel()}<div id="case-passages">${newCasePassage(0)}</div>${btn('Add another passage','add-case-passage','','small','plus')}${formFooter('Add to case','The previous case snapshot and any saved assessments stay intact.','plus')}</form>`;
  }else if(type==='run'){
   const cases=records('baseline');heading='Start an analysis';body=cases.length?`<p>Choose a case. Your assessment starts with blank decisions.</p><form data-form="new-run">${select('baseline_id','Case',cases.map(r=>[r.id,caseLabel(r)]),caseId??cases[0].id)}${field('name','Analysis name',`${actor} · CTI review`,{required:true})}<p class="hint">Analyst: ${h(actor)}. Names are local workflow labels.</p>${formFooter('Start analysis','The source and company profile are saved with the case.','plus')}</form>`:alert('Freeze a case before starting an analysis.');
  }else if(type==='source'){
@@ -894,6 +994,9 @@ document.addEventListener('click',async event=>{
     return C.saveAssessment(r,ui.runId,passage,a,actor,current.revision);
    },'Technique mapping removed.');
   }
+  else if(action==='ai-extract'){await extractIntoCase(target);}
+  else if(action==='ai-filter'){await generateAssessmentDraft(target);}
+  else if(action==='ai-apply'){applyFilterDraft(target);}
   else if(action==='inline-attack-load'){await loadInlineAttack(target.closest('[data-inline-attack]'));}
   else if(action==='inline-attack-add'||action==='inline-attack-remove'){updateInlineAttack(target.closest('[data-inline-attack]'),action,id);}
   else if(action==='retry-attack'){attackLoadError='';if(refreshCaseAttackPicker())ensureAttackCatalog();else render();}
@@ -932,7 +1035,7 @@ document.addEventListener('click',async event=>{
   }
  }catch(error){notify(error.message,true);}
 });
-document.addEventListener('input',event=>{const form=event.target.closest('form[data-form]');if(form&&!['assistant','triage-ai','attack-browse'].includes(form.dataset.form)&&!['attack-domain','attack-tactic','attack-search','attack-technique','attack-passage'].includes(event.target.name)){dirty=true;updateStorageStatus();}if(form?.dataset.form==='create-case'&&event.target.name==='case_url'){const link=form.querySelector('#case-source-link'),url=event.target.value.trim(),valid=C.validUrl(url);link.hidden=!valid;if(valid)link.href=url;else link.removeAttribute('href');}});
+document.addEventListener('input',event=>{const form=event.target.closest('form[data-form]');if(form&&!['assistant','triage-ai','attack-browse'].includes(form.dataset.form)&&!String(event.target.name).startsWith('ai-filter-')&&!['attack-domain','attack-tactic','attack-search','attack-technique','attack-passage'].includes(event.target.name)){dirty=true;updateStorageStatus();}if(form?.dataset.form==='create-case'&&event.target.name==='case_url'){const link=form.querySelector('#case-source-link'),url=event.target.value.trim(),valid=C.validUrl(url);link.hidden=!valid;if(valid)link.href=url;else link.removeAttribute('href');}});
 document.addEventListener('input',event=>{
  if(event.target.name==='attack-search')attackChoices(event.target.closest('form'));
  if(event.target.name==='inline-attack-search')inlineAttackChoices(event.target.closest('[data-inline-attack]'));
@@ -940,6 +1043,7 @@ document.addEventListener('input',event=>{
 document.addEventListener('change',async event=>{
  const target=event.target;if(busy)return;
  try{
+  if(target.name==='ai-filter-engine'){const container=target.closest('details');const wrap=container?.querySelector('[data-ai-code-wrap]');if(wrap)wrap.hidden=target.value!=='cloud';return;}
   if(target.name==='inline-attack-domain'){const panel=target.closest('[data-inline-attack]');panel.querySelector('[data-action="inline-attack-load"]').hidden=false;await loadInlineAttack(panel);return;}
   if(['inline-attack-category','inline-attack-technique'].includes(target.name)){inlineAttackChoices(target.closest('[data-inline-attack]'));return;}
   if(target.name==='attack-domain'){if(ui.page==='analysis'&&ui.analysisTab==='attack'&&ui.runId){ui.attackDomain=target.value;ui.attackTactic='all';attackLoadError='';if(refreshCaseAttackPicker()){ensureAttackCatalog();return;}}if(!allowLeave()){target.value=ui.attackDomain;return;}ui.attackDomain=target.value;ui.attackTactic='all';attackLoadError='';dirty=false;render();return;}
