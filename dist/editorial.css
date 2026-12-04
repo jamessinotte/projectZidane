@@ -351,3 +351,17 @@ summary{font-size:.875rem;color:#32687f;font-weight:600}
  .example-report .section-head .btn{margin-top:10px}
  .example-finding dl{grid-template-columns:1fr}
 }
+
+/* Executive intelligence dashboard */
+.intelligence-dashboard .table-title{min-width:250px}
+.intelligence-dashboard td .small{display:block;margin:6px 0;line-height:1.6}
+.intelligence-dashboard td progress{display:block;width:100%;min-width:70px;margin:8px 0}
+.intelligence-dashboard td .btn{margin:7px 7px 0 0}
+.intelligence-dashboard td details{margin-top:8px;max-width:240px}
+.intelligence-dashboard .panel{min-width:0}
+.intelligence-dashboard .panel>h2{margin-bottom:10px}
+.intelligence-dashboard .panel>p{line-height:1.7}
+.intelligence-dashboard #triage-ai-draft{margin-top:18px}
+.intelligence-dashboard .decision-guide{margin:16px 0}
+.intelligence-dashboard .decision-guide strong{display:block;margin-top:12px}
+@media(max-width:650px){.intelligence-dashboard td{min-width:140px}.intelligence-dashboard .table-title{min-width:210px}}
