@@ -246,7 +246,7 @@ function clientReportView(runId){
  const display=value=>h(value||'Not entered yet.');
  const link=(url,label)=>C.validUrl(url)?`<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${h(label)}</a>`:h(label);
  return `<section class="report-heading"><div><div class="eyebrow">YOUR CASE REPORT</div><h2>${h(report.title)}</h2><p>${h(report.status)} · ${h(report.review)}</p></div><div class="button-row">${btn('Print / save PDF','print-client-report','','primary')}${btn('Download Markdown','download-client-report','','small','download')}</div></section>
- <p class="report-note">This preview uses your saved answers and selected source passages. Save edits in Evidence, Case overview or Relevance to Zidane to update it.</p>
+ <p class="report-note">This preview uses your saved answers and selected source passages. Save edits in Evidence, Case overview, ATT&CK techniques or Relevance to Zidane to update it.</p>
  ${report.summaryChanged?alert('Reviewer decisions changed. Recheck the initial case summary before using it as a final report.','warning'):''}
  <section class="panel report-section"><h2>Sources</h2>${report.sources.length?report.sources.map(s=>`<div class="report-source">${link(s.url,s.title)}<p>${h(s.publisher)} · ${h(s.date)} · ${h(s.coverage)} coverage</p></div>`).join(''):'<p>No source recorded yet.</p>'}<p class="small">A case contains selected passages; it may not cover the complete report.</p></section>
  <section class="panel report-section"><div class="section-head"><div><h2>Case summary</h2><p>Your account of the incident and how it relates to Zidane.</p></div>${btn('Edit answers','tab','data-group="analysisTab" data-tab="general-summary"','small')}</div><p class="small">${answered.length} of ${report.questions.length} questions answered.</p>${answered.length?`<div class="report-answers">${answered.map(q=>`<div><h3>${h(q.question==='How would ATT&CK describe the key behaviors?'?'What methods or tools did the attackers use?':q.question==='Why could this matter to Project Zidane?'?'What part of Zidane could this affect, and how?':q.question==='What should the client do with this information?'?'What should Zidane check or do next?':q.question==='How confident are you, and what do we still not know?'?'What is still unknown, and how confident are you?':q.question)}</h3><p>${display(q.answer)}</p></div>`).join('')}</div>`:'<p class="small">No case answers yet. Use Edit answers to add them.</p>'}</section>
@@ -291,7 +291,7 @@ function analysisPage() {
   out+=`<section class="panel"><div class="assessment-intro"><h2>How the attackers operated</h2><p>MITRE ATT&CK is a reference guide to common attacker goals and techniques. Use it to describe what the report actually shows, not to assume the same activity happened at Zidane.</p></div>
   <div class="guide-example"><strong>Example: Valid Accounts (T1078).</strong><p>Attackers may use legitimate account credentials to get or keep access. Only use this label when the source evidence supports it.</p></div>
   <h3>Techniques recorded in this case</h3>
-  ${mappings.length?mappings.map(({id,c})=>`<article class="simple-case"><div><h3>${h(techniqueName[id]??'Recorded technique')} · ${h(id)}</h3><p>From passage: ${h(c.title)}</p><p class="small">Source evidence: ${h(c.source_location||'Location not recorded')}</p></div>${/^T[0-9]{4}(?:\\.[0-9]{3})?$/.test(id)?`<a class="btn small" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/${h(id.replace('.','/'))}/">Read technique</a>`:''}</article>`).join(''):'<p class="small">No ATT&CK techniques have been recorded yet. You can still describe the attacker methods below.</p>'}
+  ${mappings.length?mappings.map(({id,c})=>`<article class="simple-case"><div><h3>${h(techniqueName[id]??'Recorded technique')} · ${h(id)}</h3><p>From passage: ${h(c.title)}</p><p class="small">Source evidence: ${h(c.source_location||'Location not recorded')}</p><p class="small">Potential Zidane connection: ${h(run.assessments[c.id]?.connection_reason||'Not yet assessed; do not assume the technique applies to Zidane.')}</p></div>${/^T[0-9]{4}(?:\\.[0-9]{3})?$/.test(id)?`<a class="btn small" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/${h(id.replace('.','/'))}/">Read technique</a>`:''}</article>`).join(''):'<p class="small">No ATT&CK techniques have been recorded yet. You can still describe the attacker methods below.</p>'}
   <p class="small">To add or change a technique ID, open Evidence and use its optional ATT&CK mapping section. Check the original report first. <a href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer">Explore MITRE ATT&CK</a>.</p>
   ${!done?`<form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}${summaryAnswerField(b.ruleset.questions[3]??'What methods did the attackers use?',3,run.summary['3']??'',true)}${formFooter('Save attacker methods','This answer will appear in your final case report.')}</form>`:`<h3>Your description of the attacker methods</h3><p>${h(run.summary['3']||'Not yet recorded.')}</p>`}
   </section>${guidedAssistantPanel(b,run,'attack')}`;
@@ -442,7 +442,7 @@ async function analyzeWithAssistant(form, values) {
  if(assistantState.pending)return;
  const panel=form.closest('.assistant-panel'),runId=panel.dataset.run,candidateId=panel.dataset.candidate||null,section=panel.dataset.section||'evidence';
  const run=repo().get('run',runId).data,baseline=data('baseline',run.baseline_id);
- const scope=values['assistant-scope'], ids=scope==='case'?baseline.candidates.map(c=>c.id):[scope];
+ const scope=values['assistant-scope'], ids=scope==='case'?baseline.candidates.map(c=>c.id):[scope==='passage'?candidateId:scope];
  const question=String(values['assistant-question']??'').trim(), model=values['assistant-model'];
  const submit=form.querySelector('button[type="submit"]');
  const matches=()=>{const current=document.querySelector('.assistant-panel');return current?.dataset.run===runId&&(current.dataset.section||'evidence')===section;};
@@ -549,6 +549,11 @@ document.addEventListener('input',event=>{const form=event.target.closest('form[
 document.addEventListener('change',async event=>{
  const target=event.target;if(busy)return;
  try{
+  if(target.name==='assistant-prompt'){
+   const instructions={summary:'Summarize what happened, who or what was targeted, and which facts the saved source passages support. Cite passage IDs and locations.',timeline:'Outline the reported sequence of attacker actions, and distinguish documented facts from unknown details.',map:'Identify any MITRE ATT&CK techniques supported directly by these passages. Explain each candidate technique, its evidence passage and source location. Do not guess IDs; say when none can be verified.',methods:'Explain the attacker methods in everyday language, using only the saved report passages.',connection:'Based on the evidence and Zidane company context, explain possible exposure and what assumptions are still unconfirmed.',actions:'Suggest two specific defensive checks for Zidane that logically follow from the evidence. Name missing information and avoid claiming Zidane was targeted.'};
+   const question=target.closest('form')?.querySelector('[name="assistant-question"]');if(question)question.value=instructions[target.value]??question.value;
+   return;
+  }
   if(target.id==='actor-name'){
    const next=target.value.trim();if(!next){target.value=actor;notify('Enter a name to label analyst and reviewer actions.',true);return;}if(!allowLeave()){target.value=actor;return;}
    actor=next;try{localStorage.setItem('zidane-actor',actor);}catch{}dirty=false;ui.runId=null;ui.reviewRunId=null;render();return;
