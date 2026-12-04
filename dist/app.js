@@ -290,7 +290,7 @@ function assessmentForm(record,b,c) {
  <details class="assessment-extra" ${a.profile_asset_ids.length?'open':''}><summary>Supporting company details <span>Choose the relevant scenario entries</span></summary><div class="details-content"><p class="help">Confirmed means described by the case’s project evidence; an assumption is not verified. ${b.ruleset.allow_instructive_retention?'For a general lesson, an assumption can be used if you explain it and the remaining unknowns. Higher tiers require a documented connection.':'This older case requires confirmed supporting details for retention.'}</p><fieldset class="checks" aria-label="Supporting profile entries">${assets.map(p=>`<label class="check"><input type="checkbox" name="profile_asset_ids" value="${h(p.id)}" ${a.profile_asset_ids.includes(p.id)?'checked':''}><span>${h(p.name)}${badge(p.status)}</span></label>`).join('')}</fieldset></div></details>
  <details class="assessment-extra" ${a.defensive_requirement||a.intelligence_requirement?'open':''}><summary>Action or intelligence requirement <span>${b.ruleset.require_translation_fields?'Needed to retain a finding':'Optional'}</span></summary><div class="details-content"><p class="help">A defensive requirement is a protection or monitoring capability to evaluate. An intelligence requirement is information the client should obtain to make a better decision.</p>${field('defensive_requirement','Defensive requirement',a.defensive_requirement,{rows:2,placeholder:'For example: review monitoring of a confirmed access path.'})}${field('intelligence_requirement','Intelligence requirement',a.intelligence_requirement,{rows:2,placeholder:'For example: determine whether the relevant access path exists.'})}</div></details></section>
  <section class="form-section"><div class="form-section-title"><h3>How certain are you?</h3></div><p class="section-guidance">You can be confident about what the report says but less confident that it applies to Zidane.</p><div class="form-grid"><div>${select('evidence_level','Confidence in the source',C.CONFIDENCE,a.evidence_confidence.level,'','How well do the passage and its context support the observation?')}${field('evidence_confidence_reason','Why this confidence?',a.evidence_confidence.reason,{rows:3,placeholder:'Explain the strength or limits of the source evidence.'})}</div><div>${select('relevance_level','Confidence in Zidane relevance',C.CONFIDENCE,a.relevance_confidence.level,'','How well do confirmed company details support the proposed connection?')}${field('relevance_confidence_reason','Why this confidence?',a.relevance_confidence.reason,{rows:3,placeholder:'Explain what is confirmed or missing about Zidane.'})}</div></div>${field('assumptions','Assumptions',a.assumptions,{rows:2,placeholder:'For example: a remote support system may exist, but is unconfirmed.',help:'An assumption is something you are considering without project evidence confirming it.'})}${field('unknowns','What is still unknown?',a.unknowns,{rows:2,placeholder:'For example: does Zidane use this kind of access?',help:'List unanswered questions that would affect the decision.'})}${check('essential_unknowns','An essential source or company detail is still unknown',a.essential_unknowns)}<p class="help check-help">Leave this checked when a missing fact is necessary to establish the finding.</p></section>
- <details class="assessment-extra" ${example||a.attack_ids.length?'open':''}><summary>ATT&CK mapping and notes <span>Optional</span></summary><div class="details-content"><p class="help">ATT&CK describes adversary behavior. Check a technique against the passage before recording it. ${example?`For this excerpt, the advisory uses <a href="${h(example.techniqueUrl)}" target="_blank" rel="noopener noreferrer">${h(example.technique)} — ${h(example.techniqueName)}</a>.`:'<a href="https://attack.mitre.org/techniques/enterprise/" target="_blank" rel="noopener noreferrer">Browse ATT&CK techniques</a>.'}</p>${field('tags','Custom categories or tags',a.tags.join(', '),{placeholder:'Comma separated'})}${field('attack_ids','ATT&CK IDs · optional',a.attack_ids.join(', '),{placeholder:'T1078, T1059',help:'Enter only mappings you have checked against the source.'})}${field('notes','Analyst notes',a.notes,{rows:3})}</div></details><div class="decision-guide"><strong>How to decide</strong><p><b>Retain:</b> ${b.ruleset.allow_instructive_retention?'keep a supported finding or a clearly labelled general lesson':'keep a supported finding with a confirmed connection under this older case’s rules'}. <b>Defer:</b> a necessary source detail or stronger Zidane connection is unresolved. <b>Exclude:</b> the source does not support it or it is background with no useful connection.</p></div>${b.ruleset.analyst_decides?`<section class="analyst-choice"><h3>Your decision</h3><p class="help">Choose the outcome and explain it. The rule suggestion remains visible after saving. A general lesson can be retained while its unconfirmed pathway is labelled.</p>${select('analyst_decision','Decision',[['','Choose a decision'],['retain','Retain'],['defer','Defer'],['exclude','Exclude']],a.analyst_decision)}${field('decision_reason','Why did you choose it?',a.decision_reason,{rows:3,placeholder:'Explain the evidence, relevance and any limitations.'})}</section>`:''}${formFooter('Save assessment',b.ruleset.analyst_decides?'Your decision and the rule suggestion are saved separately.':'The filter will explain its decision and any missing details.')}</form>`;
+ <details class="assessment-extra" ${example||a.attack_ids.length?'open':''}><summary>ATT&CK mapping and notes <span>Optional</span></summary><div class="details-content"><p class="help">ATT&CK describes adversary behavior. Check a technique against the passage before recording it. ${example?`For this excerpt, the advisory uses <a href="${h(example.techniqueUrl)}" target="_blank" rel="noopener noreferrer">${h(example.technique)} — ${h(example.techniqueName)}</a>.`:'<a href="https://attack.mitre.org/techniques/enterprise/" target="_blank" rel="noopener noreferrer">Browse ATT&CK techniques</a>.'}</p>${field('tags','Custom categories or tags',a.tags.join(', '),{placeholder:'Comma separated'})}${inlineAttackPicker(a)}${field('notes','Analyst notes',a.notes,{rows:3})}</div></details><div class="decision-guide"><strong>How to decide</strong><p><b>Retain:</b> ${b.ruleset.allow_instructive_retention?'keep a supported finding or a clearly labelled general lesson':'keep a supported finding with a confirmed connection under this older case’s rules'}. <b>Defer:</b> a necessary source detail or stronger Zidane connection is unresolved. <b>Exclude:</b> the source does not support it or it is background with no useful connection.</p></div>${b.ruleset.analyst_decides?`<section class="analyst-choice"><h3>Your decision</h3><p class="help">Choose the outcome and explain it. The rule suggestion remains visible after saving. A general lesson can be retained while its unconfirmed pathway is labelled.</p>${select('analyst_decision','Decision',[['','Choose a decision'],['retain','Retain'],['defer','Defer'],['exclude','Exclude']],a.analyst_decision)}${field('decision_reason','Why did you choose it?',a.decision_reason,{rows:3,placeholder:'Explain the evidence, relevance and any limitations.'})}</section>`:''}${formFooter('Save assessment',b.ruleset.analyst_decides?'Your decision and the rule suggestion are saved separately.':'The filter will explain its decision and any missing details.')}</form>`;
 }
 function assistantPanel(b,c,run) {
  const result=assistantState.result;
@@ -326,18 +326,12 @@ const TACTIC_EXPLANATIONS={
  'initial-access':'Get into a system or network'
 };
 const tacticLabel=t=>t.name+' — '+(TACTIC_EXPLANATIONS[t.shortname]||t.description?.slice(0,90)||'Attacker objective');
-let attackLoading=null,attackLoadError='';
+let attackLoading=new Map(),attackLoadError='';
 function ensureAttackCatalog(){
  const domain=ui.attackDomain;
- if(getAttackCatalog(domain)||attackLoading||attackLoadError)return;
- attackLoading=loadAttackCatalog(domain);
- attackLoading.then(()=>{
-  attackLoadError='';
-  if((ui.page==='analysis'&&ui.analysisTab==='attack')||ui.page==='attackLibrary')render();
- }).catch(e=>{
-  attackLoadError=e.message||'Unable to load the official MITRE ATT&CK catalog.';
-  if((ui.page==='analysis'&&ui.analysisTab==='attack')||ui.page==='attackLibrary')render();
- }).finally(()=>{attackLoading=null;});
+ if(getAttackCatalog(domain)||attackLoading.has(domain)||attackLoadError)return;
+ const promise=loadAttackCatalog(domain);attackLoading.set(domain,promise);
+ promise.then(()=>{if(ui.attackDomain===domain)attackLoadError='';}).catch(e=>{if(ui.attackDomain===domain)attackLoadError=e.message||'Unable to load the official MITRE ATT&CK catalog.';}).finally(()=>{attackLoading.delete(domain);if(ui.attackDomain===domain&&((ui.page==='analysis'&&ui.analysisTab==='attack')||ui.page==='attackLibrary'))render();});
 }
 function attackChoices(form){
  const catalog=getAttackCatalog(ui.attackDomain);
@@ -356,6 +350,66 @@ function attackChoices(form){
  if(link){link.hidden=!technique;link.href=technique?.url||'https://attack.mitre.org/';}
  if(count)count.textContent=`${techniques.length} matching techniques · ${catalog.techniques.length} available in ${ATTACK_DOMAINS.find(d=>d.id===ui.attackDomain)?.label.split(' — ')[0]??'this domain'}`;
 }
+function inlineAttackPicker(a){
+ return '<div data-inline-attack class="attack-picker">'+hidden('attack_ids',a.attack_ids.join(', '))+'<h4>Choose ATT&CK techniques</h4><p class="help">Choose an environment, attacker goal and technique. Only select techniques supported by this passage.</p>'+select('inline-attack-domain','1. Environment',ATTACK_DOMAINS.map(d=>[d.id,d.label]),ui.attackDomain)+select('inline-attack-category','2. Attacker goal / category',[['all','All categories']],'all','disabled')+field('inline-attack-search','Search (optional)','',{placeholder:'Technique name or ID',disabled:true})+select('inline-attack-technique','3. Technique / sub-technique',[['','Load the catalog to choose…']],'','disabled')+'<p class="small" data-inline-attack-status role="status">Load the official MITRE ATT&CK catalog.</p><div class="button-row">'+btn('Load technique catalog','inline-attack-load','','small','refresh')+'</div><p class="help" data-inline-attack-description></p><a data-inline-attack-link href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer" hidden>Read official MITRE technique</a>'+field('inline-attack-support','Why does this passage support the technique?','',{rows:2,placeholder:'Explain the supporting evidence.'})+'<div class="button-row">'+btn('Add technique','inline-attack-add','','small','plus')+'</div><div data-inline-attack-selected>'+inlineAttackSelected(a.attack_ids,a.notes)+'</div><p class="help">Selected techniques are included when you save the assessment and appear in Your report.</p></div>';
+}
+
+function inlineAttackSelected(ids,notes){
+ return ids.length?'<p><strong>Selected techniques ('+ids.length+')</strong></p>'+ids.map(id=>{
+  const marker=(notes||'').split('\n').find(line=>line.startsWith('ATT&CK '+id+':'));
+  return '<div class="row between"><span>'+h(marker?.slice(('ATT&CK '+id+': ').length).split(' — ')[0]||'Recorded technique')+' · '+h(id)+'</span>'+btn('Remove','inline-attack-remove','data-id="'+h(id)+'"','small')+'</div>';
+ }).join(''):'<p class="small">No techniques selected yet.</p>';
+}
+
+function inlineAttackChoices(panel){
+ const domain=panel.querySelector('[name="inline-attack-domain"]').value,category=panel.querySelector('[name="inline-attack-category"]').value,search=panel.querySelector('[name="inline-attack-search"]').value;
+ const picker=panel.querySelector('[name="inline-attack-technique"]'),catalog=getAttackCatalog(domain);
+ if(!catalog)return;
+ const selected=picker.value,techniques=listTacticTechniques(catalog,category,search);
+ picker.innerHTML=option('',techniques.length?'Choose a technique…':'No matching techniques',selected)+techniques.map(t=>option(t.id,t.name+' ('+t.id+')'+(t.subtechnique?' · sub-technique':''),selected)).join('');
+ if(!techniques.some(t=>t.id===selected))picker.value='';
+ const technique=techniqueById(catalog,picker.value);
+ panel.querySelector('[data-inline-attack-description]').textContent=technique?.description||'Choose a technique to see its official description.';
+ const link=panel.querySelector('[data-inline-attack-link]');link.hidden=!technique;link.href=technique?.url||'https://attack.mitre.org/';
+ panel.querySelector('[data-inline-attack-status]').textContent=techniques.length+' matching techniques · '+catalog.techniques.length+' in this environment';
+}
+
+async function loadInlineAttack(panel){
+ const domain=panel.querySelector('[name="inline-attack-domain"]').value;
+ const category=panel.querySelector('[name="inline-attack-category"]'),picker=panel.querySelector('[name="inline-attack-technique"]'),search=panel.querySelector('[name="inline-attack-search"]'),status=panel.querySelector('[data-inline-attack-status]'),load=panel.querySelector('[data-action="inline-attack-load"]');
+ category.disabled=picker.disabled=search.disabled=true;
+ category.innerHTML=option('all','All categories','all');picker.innerHTML=option('','Loading catalog…','');
+ search.value='';panel.querySelector('[data-inline-attack-description]').textContent='';panel.querySelector('[data-inline-attack-link]').hidden=true;
+ status.textContent='Loading official MITRE ATT&CK categories and techniques…';load.disabled=true;
+ try{
+  const catalog=await loadAttackCatalog(domain);
+  if(!panel.isConnected||panel.querySelector('[name="inline-attack-domain"]').value!==domain)return;
+  category.innerHTML=option('all','All categories','all')+catalog.tactics.map(t=>option(t.id,tacticLabel(t),'all')).join('');
+  category.disabled=picker.disabled=search.disabled=false;load.hidden=true;inlineAttackChoices(panel);
+ }catch(error){
+  if(!panel.isConnected||panel.querySelector('[name="inline-attack-domain"]').value!==domain)return;
+  status.textContent=error.message||'Could not load the official catalog. Try again.';
+  picker.innerHTML=option('','Catalog unavailable','');load.hidden=false;load.textContent='Retry catalog download';
+ }finally{if(panel.isConnected&&panel.querySelector('[name="inline-attack-domain"]').value===domain)load.disabled=false;}
+}
+
+function updateInlineAttack(panel,action,id){
+ const form=panel.closest('form[data-form="assessment"]'),idsField=form.querySelector('[name="attack_ids"]'),notes=form.querySelector('[name="notes"]');
+ let ids=splitList(idsField.value);
+ if(action==='inline-attack-add'){
+  const domain=panel.querySelector('[name="inline-attack-domain"]').value,category=panel.querySelector('[name="inline-attack-category"]').value,catalog=getAttackCatalog(domain);
+  const technique=catalog?techniqueById(catalog,panel.querySelector('[name="inline-attack-technique"]').value):null,tactic=catalog?.tactics.find(t=>t.id===category),support=panel.querySelector('[name="inline-attack-support"]');
+  if(!technique||(tactic&&!technique.tactics.includes(tactic.shortname))||!support.value.trim()||support.value.trim().length>1800){notify('Choose a technique and explain the supporting passage (up to 1,800 characters).',true);return;}
+  if(ids.includes(technique.id)){notify('That technique is already selected for this passage.',true);return;}
+  ids.push(technique.id);
+  notes.value=[notes.value,'ATT&CK '+technique.id+': '+technique.name+' ['+domain+'] — '+support.value.trim().replace(/\s*\n\s*/g,' ')].filter(Boolean).join('\n');
+  support.value='';panel.querySelector('[name="inline-attack-technique"]').value='';inlineAttackChoices(panel);
+ }else{
+  ids=ids.filter(x=>x!==id);notes.value=notes.value.split('\n').filter(line=>!line.startsWith('ATT&CK '+id+':')).join('\n');
+ }
+ idsField.value=ids.join(', ');panel.querySelector('[data-inline-attack-selected]').innerHTML=inlineAttackSelected(ids,notes.value);dirty=true;updateStorageStatus();
+}
+
 function attackPicker(b,run,revision){
  if(!b.candidates.length)return '<section class="panel"><h3>Choose an attacker technique</h3><p>Add a source passage under Evidence before choosing a technique. Each mapping must point to a passage.</p></section>';
  const domain=ui.attackDomain,catalog=getAttackCatalog(domain);
@@ -657,6 +711,8 @@ function render() {
  let body;try{body=({intelligence:intelligencePage,attackLibrary:attackLibraryPage,about:aboutPage,overview:overviewPage,guide:guidePage,example:examplePage,sources:sourcesPage,evidence:evidencePage,cases:casesPage,analysis:analysisPage,review:reviewPage,configuration:configurationPage,validation:validationPage,exports:exportsPage}[ui.page]??overviewPage)();}catch(error){body=head('Workspace','Unable to display this view','Your saved data is still available.')+alert(h(error.message),'error')+btn('Download backup','backup','','','download');}
  app.innerHTML=`<div class="app-shell"><aside class="app-sidebar"><a class="sidebar-brand" href="#/overview" data-nav="overview" aria-label="Project Zidane overview"><span class="brand-symbol" aria-hidden="true">Z</span><span><strong>PROJECT ZIDANE</strong><small>Intelligence workspace</small></span></a><nav id="workspace-navigation" class="workspace-navigation ${ui.mobileMenu?'open':''}" aria-label="Primary navigation"><div class="nav-group-label">WORKSPACE</div>${nav(['overview','intelligence','analysis','review','exports','about','example'])}<details class="more-tools" ${['guide','attackLibrary','sources','evidence','cases','configuration','validation'].includes(ui.page)?'open':''}><summary>Reference &amp; advanced tools</summary><div>${nav(['guide','attackLibrary','sources','evidence','cases','configuration','validation'])}</div></details><div class="sidebar-note">Research prototype<br>Browser-based workspace</div></nav></aside><div class="app-main"><header class="workspace-topbar"><div class="topbar-location"><button class="mobile-menu" type="button" data-action="toggle-menu" aria-label="Toggle navigation" aria-expanded="${ui.mobileMenu}" aria-controls="workspace-navigation">${icon('menu')}</button><span>PROJECT ZIDANE</span><span class="topbar-divider">/</span><strong>${h(pages[ui.page])}</strong></div><div class="topbar-actions"><div class="saved-state" id="save-status"><span class="dot"></span>Saved on this device</div><div class="actor-control"><label for="actor-name">Working as</label><input id="actor-name" name="actor" value="${h(actor)}" aria-label="Analyst or reviewer name" placeholder="Your name" maxlength="80" title="Local analyst or reviewer label; this is not an authenticated account."></div></div></header><main class="content" id="main">${!storage.persistent?alert('This session cannot save to browser storage. Keep a workspace backup before closing the page.','warning'):''}${body}<footer class="application-footer"><span>Project Zidane is fictional. Source evidence and analyst judgments are kept separate.</span><span>Browser-based research prototype</span></footer></main></div></div>${modalHtml()}`;
  setupAssessmentSteps();
+ const inline=app.querySelector('[data-inline-attack]');
+ if(inline){const details=inline.closest('details');if(details)details.addEventListener('toggle',()=>{if(details.open&&inline.querySelector('[name="inline-attack-category"]').disabled&&!inline.querySelector('[data-action="inline-attack-load"]').disabled)loadInlineAttack(inline);});if(details?.open&&getAttackCatalog(inline.querySelector('[name="inline-attack-domain"]').value))loadInlineAttack(inline);}
  updateStorageStatus();
  if((ui.page==='analysis'&&ui.analysisTab==='attack')||ui.page==='attackLibrary')ensureAttackCatalog();
  const dialog=document.querySelector('#editor-dialog');if(dialog){dialog.showModal();dialog.addEventListener('cancel',event=>{event.preventDefault();if(allowLeave()){ui.modal=null;dirty=false;render();}});}
@@ -782,6 +838,8 @@ document.addEventListener('click',async event=>{
     return C.saveAssessment(r,ui.runId,passage,a,actor,current.revision);
    },'Technique mapping removed.');
   }
+  else if(action==='inline-attack-load'){await loadInlineAttack(target.closest('[data-inline-attack]'));}
+  else if(action==='inline-attack-add'||action==='inline-attack-remove'){updateInlineAttack(target.closest('[data-inline-attack]'),action,id);}
   else if(action==='retry-attack'){attackLoadError='';render();}
   else if(action==='download-volt-example')download('zidane_volt_typhoon_worked_example.md',exampleMarkdown(),'text/markdown;charset=utf-8');
   else if(action==='download-assistant'&&assistantState.result){const r=assistantState.result;download('zidane_ai_draft.txt',`AI draft — check against the source\nCase: ${r.caseName}\nFingerprint: ${r.fingerprint}\nEvidence: ${r.ids.join(', ')}\nModel: ${r.modelLabel}\nQuestion: ${r.question}\n\n${r.answer}\n`,'text/plain;charset=utf-8');}
@@ -821,10 +879,13 @@ document.addEventListener('click',async event=>{
 document.addEventListener('input',event=>{const form=event.target.closest('form[data-form]');if(form&&!['assistant','triage-ai'].includes(form.dataset.form)){dirty=true;updateStorageStatus();}if(form?.dataset.form==='create-case'&&event.target.name==='case_url'){const link=form.querySelector('#case-source-link'),url=event.target.value.trim(),valid=C.validUrl(url);link.hidden=!valid;if(valid)link.href=url;else link.removeAttribute('href');}});
 document.addEventListener('input',event=>{
  if(event.target.name==='attack-search')attackChoices(event.target.closest('form'));
+ if(event.target.name==='inline-attack-search')inlineAttackChoices(event.target.closest('[data-inline-attack]'));
 });
 document.addEventListener('change',async event=>{
  const target=event.target;if(busy)return;
  try{
+  if(target.name==='inline-attack-domain'){const panel=target.closest('[data-inline-attack]');panel.querySelector('[data-action="inline-attack-load"]').hidden=false;await loadInlineAttack(panel);return;}
+  if(['inline-attack-category','inline-attack-technique'].includes(target.name)){inlineAttackChoices(target.closest('[data-inline-attack]'));return;}
   if(target.name==='attack-domain'){ui.attackDomain=target.value;ui.attackTactic='all';attackLoadError='';render();return;}
   if(target.name==='attack-tactic'){ui.attackTactic=target.value;attackChoices(target.closest('form'));return;}
   if(target.name==='attack-technique'){attackChoices(target.closest('form'));return;}
