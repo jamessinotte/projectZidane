@@ -17,13 +17,13 @@ Open **Intelligence dashboard** from the main navigation. The report cards show 
 
 ## Use the workspace
 
-1. Read **Project guide** for a plain-language explanation of the assignment. On **Start**, choose a starter or select **Create a case** and give it a name and a source URL.
+1. Read **Project guide** for a plain-language explanation of the assignment. On **Home**, choose a starter or select **Add a report** and give it a name and a source URL.
 2. Open the source in a separate tab. Use **Add a passage** to save the report's words, their location, and your observation. Add more passages while the analysis is a draft. Adding evidence creates a new case snapshot; the earlier snapshots and saved assessments remain intact.
-3. In **Analyze**, move through **Report**, **Connection**, **Impact**, and **Decision** for each passage. Record a proposed solution and optional specific steps under Impact. Save progress at any step. MISP attributes and ATT&CK references are optional.
-4. Answer the seven questions under **Case summary**. **Your report** organizes the saved sources, answers, evidence, Zidane connection, proposed action, specific steps and unknowns. Print or save it as a PDF from the browser, or download a Markdown draft. It clearly labels incomplete and reviewed decisions.
+3. In **Analyze reports → Evidence**, move through **Report**, **Connection**, **Impact**, and **Decision** for each passage. Choose ATT&CK techniques using the environment, attacker goal/category and technique dropdowns in the Report step. Record a proposed solution and optional specific steps under Impact. Save progress at any step; save a decision to continue to the next unfinished passage. MISP attributes and ATT&CK mappings are optional.
+4. Answer the seven questions across **Case overview**, **ATT&CK techniques**, and **Zidane relevance**. Saved passage decisions and answers contribute to the completion indicator. **Your report** organizes the saved sources, answers, evidence, Zidane connection, proposed action, specific steps and unknowns. Print or save it as a PDF from the browser, or download a Markdown draft. It clearly labels incomplete and reviewed decisions.
 5. Use **Finish** to freeze the initial decisions. Share the completed analysis JSON with a different analyst, who can import it and use **Review findings**. Open **Export & share** (or the MISP card in Your Report) to see the export readiness checklist and download the MISP JSON once all findings are reviewed and at least one is retained.
 
-Source intake, frozen cases, profile and rule editing, and run comparison are under **Reference & advanced tools**. These preserve the original inputs and support the team's validation plan.
+The sidebar contains only the main workflow: Home, Intelligence dashboard, Analyze reports, Review findings, Export & share, About Zidane and Worked example. The former reference tools are now available where they are needed: manage source reports and prepared evidence in the Intelligence dashboard, access all saved case versions from Home, choose ATT&CK techniques inside the evidence or ATT&CK step, update company context from About Zidane, and compare independent analyses from Review findings. The dashboard contains the versioned analysis guidelines. Existing case snapshots and completed judgments remain unchanged.
 
 The starter cases contain neutral evidence rather than completed findings. **Worked example** provides a separate source-checked, AI-assisted Volt Typhoon case, with four observed behaviors, ATT&CK references, a tentative relevance rating, three client actions and the seven case questions. It has not received independent human review and does not populate an analyst run. On each passage, the interface explains the source/observation distinction and the assessment choices. The source website is opened directly; the app does not automatically fetch its contents. The example data in `tests/training.json` is synthetic and is used only for testing.
 
@@ -125,7 +125,7 @@ Work is saved in this browser's IndexedDB. A transactional workspace revision pr
 
 The hosted frontend has no shared database, authenticated analyst identities, cloud sync or live MISP connection. The optional local model provides suggestions only when asked. Analyst/reviewer names are self-declared labels; changing a name is not a security boundary. Independent collaboration uses portable files:
 
-1. Export a frozen neutral case from Frozen cases.
+1. Download a neutral case from **Home → All saved case versions**, or from **Export & share**.
 2. Another analyst imports that case and creates a blank run in their own browser.
 3. Each analyst completes their initial assessments and seven summary responses.
 4. Import completed run JSON for review and comparison.
