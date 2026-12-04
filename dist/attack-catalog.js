@@ -24,14 +24,21 @@ export function parseAttackBundle(bundle,domain){
   description:normalizeText(o.description).slice(0,220)
  })).filter(t=>t.shortname&&tacticPattern.test(t.id)).sort((a,b)=>a.name.localeCompare(b.name));
  const tacticNames=new Map(tactics.map(t=>[t.shortname,t.name]));
- const techniques=current.filter(o=>o.type==='attack-pattern').map(o=>{
+ const listed=current.filter(o=>o.type==='attack-pattern').map(o=>{
   const id=externalCode(o);
   return {id,name:String(o.name??''),description:normalizeText(o.description).slice(0,420),
    tactics:[...new Set((o.kill_chain_phases??[]).map(p=>p.phase_name).filter(p=>tacticNames.has(p)))],
    subtechnique:Boolean(o.x_mitre_is_subtechnique),
-   url:(o.external_references??[]).find(r=>r.external_id===id)?.url??''};
- }).filter(t=>codePattern.test(t.id)&&t.name&&t.tactics.length)
- .sort((a,b)=>a.id.localeCompare(b.id));
+   url:codePattern.test(id)?'https://attack.mitre.org/techniques/'+id.replace('.','/')+'/':''};
+ }).filter(t=>codePattern.test(t.id)&&t.name);
+ // Some sub-techniques inherit their parent's tactic membership rather than
+ // declaring it explicitly. Keep them even when the source has no tactic field.
+ const byCode=new Map(listed.map(t=>[t.id,t]));
+ for(const technique of byCode.values()){
+  if(technique.subtechnique&&!technique.tactics.length)
+   technique.tactics=[...(byCode.get(technique.id.split('.')[0])?.tactics??[])];
+ }
+ const techniques=[...byCode.values()].sort((a,b)=>a.id.localeCompare(b.id));
  if(tactics.length<10||techniques.length<70)throw new Error('MITRE catalog was incomplete. Please try again.');
  return {domain,version:ATTACK_VERSION,tactics,techniques};
 }
