@@ -1,3 +1,4 @@
+import {makeMessages} from '../dist/assistant.js';
 import { extractMessages, parseExtractedPassages, triageMessages, parseTriageDraft } from '../dist/ai-filter.js';
 
 // Fixed-purpose public endpoint. The API key never reaches the browser.
@@ -7,6 +8,7 @@ const objectSchema = properties => ({type:'object',properties,required:Object.ke
 const enumStr = values => ({type:'string',enum:values});
 const assessmentFields = ['evidence_reason','required_access','connection_reason','zidane_pathway','targetable_function','consequence','next_step','solution_specifics','defensive_requirement','intelligence_requirement','assumptions','unknowns','evidence_confidence_reason','relevance_confidence_reason','decision_reason'];
 const schemas = {
+ ask: objectSchema({answer:str}),
  extract: objectSchema({passages:{type:'array',items:objectSchema({title:str,quote:str,observation:str})}}),
  triage: objectSchema({...Object.fromEntries(assessmentFields.map(k=>[k,str])),relevance:enumStr(['directly relevant','strongly analogous','generally instructive','background']),evidence_level:enumStr(['low','medium','high']),relevance_level:enumStr(['low','medium','high']),suggested_decision:enumStr(['retain','defer','exclude']),profile_asset_ids:{type:'array',items:str}})
 };
@@ -44,6 +46,8 @@ export default async function handler(req,res){
   else if(body.task==='triage'){
    baseline=body.baseline;candidate=baseline?.candidates?.find(c=>c.id===body.candidateId);
    messages=triageMessages(baseline,candidate);
+  }else if(body.task==='ask'){
+   baseline=body.baseline;messages=makeMessages(baseline,body.candidateIds,body.question);
   }else return res.status(400).json({error:'Unknown analysis task.'});
  }catch{return res.status(400).json({error:'Invalid input. Select a saved passage or paste a shorter report section.'});}
  // Instance-local burst control; serverless instances may scale or restart.
@@ -61,7 +65,8 @@ export default async function handler(req,res){
   if(result.status!=='completed')return res.status(502).json({error:'OpenAI did not complete the structured response. Try a shorter passage.'});
   const raw=(result.output||[]).flatMap(item=>item.type==='message'?item.content||[]:[]).filter(item=>item.type==='output_text').map(item=>item.text).join('');
   if(!raw)return res.status(502).json({error:'No usable draft was returned.'});
-  const draft=body.task==='extract'?parseExtractedPassages(raw,body.report,body.location):parseTriageDraft(raw,baseline);
+  const draft=body.task==='extract'?parseExtractedPassages(raw,body.report,body.location):body.task==='triage'?parseTriageDraft(raw,baseline):JSON.parse(raw);
+  if(body.task==='ask'&&(typeof draft.answer!=='string'||!draft.answer.trim()))throw Error('Empty assistant draft');
   return res.status(200).json({draft,model:MODEL});
  }catch{return res.status(502).json({error:'The AI request failed or timed out. Try again or use the local model.'});}
 }

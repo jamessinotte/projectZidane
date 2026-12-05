@@ -401,3 +401,22 @@ summary{font-size:.875rem;color:#32687f;font-weight:600}
 .misp-checklist{padding-left:22px;margin:10px 0 17px}
 @media(max-width:650px){.triage-steps{grid-template-columns:1fr;gap:8px}.triage-steps>div{padding:12px}.triage-steps p{margin:5px 0 0}.triage-card-top{flex-wrap:wrap}.triage-report-card{padding:15px}.triage-summary>div:first-child{min-width:0}.triage-actions .btn{max-width:100%}}
 @media print{.misp-export-card{display:none!important}}
+
+/* Guided case workflow: visible status and an unambiguous next action. */
+.case-steps{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:20px 0 12px;min-width:0}
+.case-step{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;border:1px solid #d5e4eb;background:#fff;color:#36596b;border-radius:7px;padding:11px 9px;font:inherit;min-width:0;cursor:pointer}
+.case-step span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#eaf4f9;font-weight:700;font-size:.76rem;color:#35627b}
+.case-step strong{font-size:.8rem;line-height:1.4;overflow-wrap:anywhere}
+.case-step.active{border:2px solid #327da6;padding:10px 8px;background:#eaf7ff;color:#164a67}
+.case-step.active span{background:#247399;color:#fff}
+.case-step.completed:not(.active) span{background:#e4f1e9;color:#245c42}
+.case-step:focus-visible{outline:3px solid #247399;outline-offset:2px}
+.case-next,.summary-assist{display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid #cde4ef;background:#f1f9fd;border-radius:8px;padding:12px 16px;margin:0 0 20px}
+.case-next strong{font-size:.9rem;color:#244b60}.case-next p,.summary-assist p{font-size:.83rem;color:#496879;line-height:1.55;margin:4px 0 0}.case-next .btn,.summary-assist .btn{flex-shrink:0}
+.ai-review-card{padding:16px;border:1px solid #cfe3ed;background:#f5fbfe;border-radius:8px;margin:0 0 18px}
+.ai-review-card h3{font-size:1rem;margin:0 0 8px;color:#214e65}.ai-review-card>p{font-size:.875rem;line-height:1.6;margin:0 0 12px}.ai-review-card details{margin:8px 0}
+.assessment-panel>details>summary{padding:10px 0;font-size:1rem;font-weight:650;color:#224d65}
+@media(min-width:1251px){.analysis-evidence{position:sticky;top:20px;max-height:calc(100vh - 40px);overflow:auto;scrollbar-width:thin}}
+@media(max-width:1050px){.case-steps{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:650px){.case-steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.case-step{flex-direction:row;align-items:center}.case-next,.summary-assist{align-items:flex-start;flex-direction:column}.case-next .btn,.summary-assist .btn{max-width:100%}}
+@media print{.case-steps,.case-next,.summary-assist{display:none!important}}

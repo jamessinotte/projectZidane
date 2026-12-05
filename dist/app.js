@@ -55,7 +55,8 @@ const niceDate = value => { const date=new Date(value); return Number.isNaN(date
 let actor='Analyst'; try{actor=localStorage.getItem('zidane-actor')||'Analyst';}catch{}
 const ui={page:location.hash.slice(2) in pages?location.hash.slice(2):'overview',runId:null,candidateId:null,exampleTab:'about',analysisTab:'assessment',attackDomain:'enterprise-attack',attackTactic:'all',assessmentStep:0,reviewRunId:null,reviewCandidateId:null,reviewTab:'records',configTab:'profile',profileVersion:null,rulesVersion:null,evidenceCampaign:'all',leftRun:null,rightRun:null,exportRun:null,reviewedExport:false,modal:null,mobileMenu:false,imports:[]};
 const assistant = new LocalAssistant();
-const triageAi={pending:false,context:null,model:null,status:'',answer:'',meta:'',models:MODELS.map(m=>[m.id,m.label])};
+const assistantModels=[['cloud','OpenAI (recommended)'],...MODELS.map(m=>[m.id,'On-device: '+m.label])];
+const triageAi={pending:false,context:null,model:null,status:'',answer:'',meta:'',models:assistantModels};
 ui.triageCapacity='5';ui.triageFilter='all';
 const assistantState = {pending:false, status:'', activity:null, result:null};
 let storage, envelope, state, busy=false, dirty=false, otherTab=false, toastTimer;
@@ -69,7 +70,7 @@ const activeProfile = () => preferredVersion(records('profile'),'slides-2')?.dat
 const ownRuns = () => records('run').filter(r=>C.identity(r.data.analyst)===C.identity(actor));
 const reviewRuns = () => records('run').filter(r=>r.data.status==='complete'&&C.identity(r.data.analyst)!==C.identity(actor));
 const runLabel = r => `${r.data.campaign}${r.data.name===`${r.data.campaign} · CTI review`?'':` · ${r.data.name}`} · ${r.data.analyst}`;
-const caseLabel = r => ['starter-volt-slides','starter-sandworm-slides'].includes(r.id)?`${r.data.campaign} · slide-aligned starter`:['starter-volt-brief','starter-sandworm-brief','starter-volt-2','starter-sandworm-2'].includes(r.id)?`${r.data.campaign} · earlier starter`:`${r.data.name} · ${r.data.campaign}`;
+const caseLabel = r => ['starter-volt-slides','starter-sandworm-slides'].includes(r.id)?`${r.data.campaign} · project example`:['starter-volt-brief','starter-sandworm-brief','starter-volt-2','starter-sandworm-2'].includes(r.id)?`${r.data.campaign} · earlier case version`:`${r.data.name} · ${r.data.campaign}`;
 let channel; try{channel=new BroadcastChannel('zidane-workspace');channel.onmessage=()=>{otherTab=true;updateStorageStatus();};}catch{}
 
 function notify(message,error=false) {
@@ -169,21 +170,21 @@ function intelligencePage(){
  return '<div class="intelligence-dashboard">'+dashboardHtml(view,ui.triageFilter,actor,triageAi,{h,head,stats,btn,badge,select,table,empty,alert})+'</div>'+workflowDetails('intakeOpen','Manage source reports and prepare evidence','For reports not yet in a case: register a source, collect its passages, and create a case. To add evidence to an existing analysis, use its Evidence tab.',sourcesPage(true)+evidencePage(true))+workflowDetails('rulesOpen','Analysis guidelines for new cases','Review or update the versioned retain, defer, and exclude guidelines. This does not change earlier case decisions.',configurationPage('rules',true)+workflowDetails('ruleReferenceOpen','How the filter evaluates findings','Read the decision logic and retention requirements.',configurationPage('reference',true)));
 }
 async function analyzeTriage(form,values){
- if(triageAi.pending||assistant.running||assistantState.pending){notify('Finish the active local AI request before starting another.',true);return;}
+ if(triageAi.pending||assistant.running||assistantState.pending||filterBusy){notify('Finish the active AI request before starting another.',true);return;}
  const context=String(values['triage-context']??''),model=String(values['triage-model']??'');
  let selected;try{selected=JSON.parse(context);}catch{notify('Choose a report and its evidence.',true);return;}
  if(!Array.isArray(selected)||selected.length!==2||typeof selected[0]!=='string'||!Array.isArray(selected[1])||!selected[1].length){notify('Choose a report and its evidence.',true);return;}
  const [baselineId,ids]=selected,baseline=data('baseline',baselineId);
  const passages=ids.map(id=>baseline.candidates.find(c=>c.id===id));
  if(passages.some(c=>!c||!baseline.sources[c.source_id])||new Set(passages.map(c=>sourceKey(baseline.sources[c.source_id]))).size!==1){notify('Choose evidence from one report.',true);return;}
- if(!MODELS.some(m=>m.id===model)){notify('Select a local AI model.',true);return;}
+ if(!assistantModels.some(m=>m[0]===model)){notify('Select an AI engine.',true);return;}
  Object.assign(triageAi,{pending:true,context,model,status:'Preparing the rule-guided review…',answer:'',meta:''});
  const submit=form.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
  const showStatus=status=>{triageAi.status=status;const node=document.querySelector('#triage-ai-status');if(node)node.textContent=status;};
  const box=document.querySelector('#triage-ai-draft');if(box)box.hidden=true;showStatus(triageAi.status);
  try{
-  const answer=await assistant.ask({baseline,candidateIds:ids,model,question:AI_TRIAGE_RULES,onProgress:r=>showStatus(r.text||'Loading local model…')});
-  triageAi.answer=answer;triageAi.meta=baseline.name+' · '+ids.join(', ')+' · '+baseline.ruleset.version+' · '+(MODELS.find(m=>m.id===model)?.label??model);
+  const answer=await askCaseAI({baseline,candidateIds:ids,model,question:AI_TRIAGE_RULES,onProgress:r=>showStatus(r.text||'Analyzing evidence…')});
+  triageAi.answer=answer;triageAi.meta=baseline.name+' · '+ids.join(', ')+' · '+baseline.ruleset.version+' · '+(assistantModels.find(m=>m[0]===model)?.[1]??model);
   showStatus('Draft ready. Review the cited evidence and save any decisions in Analyze.');
  }catch(error){showStatus('AI analysis could not be completed. '+(error?.message??'Check browser support.'));notify(error?.message??'The local model could not start.',true);}
  finally{triageAi.pending=false;if(submit)submit.disabled=false;if(ui.page==='intelligence'&&!ui.modal&&!dirty)render();}
@@ -212,9 +213,9 @@ function overviewPage() {
  const allCases=records('baseline'),mine=ownRuns(),newIds=new Set(allCases.map(r=>r.id)),superseded=new Set(allCases.map(r=>r.data.supersedes).filter(Boolean));
  const cases=allCases.filter(r=>!superseded.has(r.id)&&!(['starter-volt-brief','starter-volt-2'].includes(r.id)&&newIds.has('starter-volt-slides'))&&!(['starter-sandworm-brief','starter-sandworm-2'].includes(r.id)&&newIds.has('starter-sandworm-slides')));
  const rows=cases.map(r=>{const b=r.data,source=Object.values(b.sources)[0];return `<article class="simple-case"><div><h3>${h(b.campaign)}</h3><p>${h(source?.publisher??b.name)} · ${b.candidates.length} source passage${b.candidates.length===1?'':'s'}</p><span class="small">${h(source?.coverage??'not reviewed')} report coverage</span></div>${btn(mine.some(run=>run.data.baseline_id===b.id&&run.data.status==='draft')?'Continue analysis':'Start analysis',mine.some(run=>run.data.baseline_id===b.id&&run.data.status==='draft')?'open-run':'new-run',mine.some(run=>run.data.baseline_id===b.id&&run.data.status==='draft')?`data-id="${h(mine.find(run=>run.data.baseline_id===b.id&&run.data.status==='draft').id)}"`:`data-case="${h(b.id)}"`,'small')}</article>`;}).join('');
- return `<div class="simple-overview"><header class="overview-heading"><div><div class="overline">PROJECT ZIDANE · CTI FILTER</div><h1>What matters to Zidane?</h1><p>Turn a threat report into a clear, useful assessment for the fictional microreactor project.</p></div>${btn('Add a report','create-case','','primary','plus')}</header>
+ return `<div class="simple-overview"><header class="overview-heading"><div><div class="overline">PROJECT ZIDANE · INTELLIGENCE WORKSPACE</div><h1>Analyze threat intelligence</h1><p>Choose a report, verify evidence, and decide what matters to the fictional microreactor project.</p></div>${btn('Add a report','create-case','','primary','plus')}</header>
  <div class="start-path"><div><span>1</span><strong>Choose a source</strong><small>Open a report and save useful passages.</small></div><div><span>2</span><strong>Make the connection</strong><small>Explain what the behavior could mean for Zidane.</small></div><div><span>3</span><strong>Share the result</strong><small>Summarize what matters and what is unknown.</small></div></div>
- <div class="simple-layout"><div><section class="worked-link"><div><h2>Prioritize intelligence</h2><p>Rank reports and campaigns with MISP-guided retain, defer and exclude rules, a review queue and executive summary.</p></div>${btn('Open intelligence dashboard','navigate','data-page="intelligence"','small')}</section><section class="workspace-section"><div class="section-bar"><div><h2>Cases</h2><p>Start with an example or continue your saved analysis.</p></div>${btn('Create a case','create-case','','primary','plus')}</div><div class="simple-cases">${rows||'<p class="workspace-empty">Create a case to begin.</p>'}</div><div class="simple-footnote">Cases contain selected passages, not the complete report. Open the source for context.</div></section>${workflowDetails('caseHistoryOpen','All saved case versions','Start an independent analysis or download the same neutral evidence for a teammate. Earlier versions stay available.',casesPage(true))}<section class="worked-link"><div><h2>See a guided example</h2><p>Follow four evidence-backed attacker behaviors through ATT&CK, Zidane relevance and a sample report.</p></div>${btn('View Volt Typhoon example','navigate','data-page="example"','small')}</section>
+ <div class="simple-layout"><div><section class="worked-link"><div><h2>Prioritize intelligence</h2><p>Rank reports and campaigns with MISP-guided retain, defer and exclude rules, a review queue and executive summary.</p></div>${btn('Open intelligence dashboard','navigate','data-page="intelligence"','small')}</section><section class="workspace-section"><div class="section-bar"><div><h2>Available cases</h2><p>Continue an existing case or start an independent analysis of a saved source.</p></div></div><div class="simple-cases">${rows||'<p class="workspace-empty">Create a case to begin.</p>'}</div><div class="simple-footnote">Cases contain selected passages, not the complete report. Open the source for context.</div></section>${workflowDetails('caseHistoryOpen','All saved case versions','Start an independent analysis or download the same neutral evidence for a teammate. Earlier versions stay available.',casesPage(true))}<section class="worked-link"><div><h2>See a guided example</h2><p>Follow four evidence-backed attacker behaviors through ATT&CK, Zidane relevance and a sample report.</p></div>${btn('View Volt Typhoon example','navigate','data-page="example"','small')}</section>
  <section class="workspace-section recent-work"><div class="section-bar"><div><h2>Your analyses</h2><p>Continue work saved in this browser.</p></div>${mine.length?textBtn('See all','navigate','data-page="analysis"'):''}</div>${mine.length?runTable(mine.slice(0,6)):`<div class="workspace-empty"><p>No analyses yet.</p><span>Choose a case above to start.</span></div>`}</section></div>
  <aside class="overview-side"><section class="side-section"><div class="side-label">START HERE</div><h2>New to the project?</h2><p>Read a quick overview of Zidane's mission before you begin.</p>${textBtn('About Zidane','navigate','data-page="about"')}</section><section class="side-section"><h2>Keep assumptions clear</h2><p>Zidane is fictional. A reported attack does not establish that it has the same systems or was targeted.</p></section><section class="side-section"><h2>How MISP fits</h2><p>MISP organizes and shares threat intelligence. This prototype saves your work locally and can prepare a MISP file after review.</p></section></aside></div></div>`;
 }
@@ -344,13 +345,13 @@ function assistantPanel(b,c,run) {
  const relevant=activity?.runId===run.id&&activity.section==='evidence'&&(activity.scope==='case'||activity.candidateId===c.id);
  const status=relevant?assistantState.status:(assistantState.pending?'An analysis is running in another passage.':'');
  return `<details class="assistant-panel" data-run="${h(run.id)}" data-candidate="${h(c.id)}" ${(assistantState.pending&&relevant)||visible?'open':''}>
-  <summary class="assistant-heading"><span><strong>Ask AI about the evidence</strong><small>Optional research aid</small></span><span class="assistant-local">Runs on your device</span></summary><div class="assistant-body">
+  <summary class="assistant-heading"><span><strong>Ask a follow-up question</strong><small>Optional · does not fill or save the form</small></span></summary><div class="assistant-body">
   <p class="assistant-intro">Ask about this passage or the whole frozen case. The answer is a draft to check against the source; it will not change your assessment.</p>
-  <form data-form="assistant"><div class="form-grid">${select('assistant-scope','Evidence to use',[['passage','Selected passage'],['case','All passages in this case']],'passage')}${select('assistant-model','Local model',MODELS.map(m=>[m.id,m.label]),MODELS[0].id)}</div>
+  <form data-form="assistant"><div class="form-grid">${select('assistant-scope','Evidence to use',[['passage','Selected passage'],['case','All passages in this case']],'passage')}${select('assistant-model','AI engine',assistantModels,'cloud')}</div>
   ${field('assistant-question','Your question','',{rows:3,required:true,placeholder:'For example: What could this behavior mean for Zidane, and what information is missing?'})}
-  <p class="assistant-note">The first use downloads model files. A compatible WebGPU browser is required. Your question and case details are processed in this browser.</p>
+  <p class="assistant-note">OpenAI uses project API credits and receives selected passages and case context. Only use public or approved evidence. Choose on-device AI for browser-only processing (WebGPU required).</p>
   <div class="assistant-actions"><button type="submit" class="btn primary" ${assistantState.pending?'disabled':''}>${icon('compass')}Analyze evidence</button><span id="assistant-status" role="status" aria-live="polite">${h(status)}</span></div></form>
-  <div id="assistant-result" class="assistant-result" ${visible?'':'hidden'}><div class="assistant-result-head"><strong>AI draft</strong><span id="assistant-result-meta">${visible?h(`${result.modelLabel} · ${result.ids.join(', ')}`):''}</span></div><p id="assistant-output">${visible?h(result.answer):''}</p><p class="assistant-note">Check every claim and source before using it. This draft is kept only for this browser session.</p>${btn('Download draft','download-assistant',`id="assistant-download" ${visible?'':'disabled'}`,'small','download')}</div>
+  <div id="assistant-result" class="assistant-result" ${visible?'':'hidden'}><div class="assistant-result-head"><strong>AI draft</strong><span id="assistant-result-meta">${visible?h(`${result.modelLabel} · ${result.ids.join(', ')}`):''}</span></div><p id="assistant-output">${visible?h(result.answer):''}</p><p class="assistant-note">Check every claim and source before using it. This draft is kept only for this browser session.</p>${btn('Copy draft','copy-assistant',`id="assistant-copy" ${visible?'':'disabled'}`,'small')}${btn('Download draft','download-assistant',`id="assistant-download" ${visible?'':'disabled'}`,'small','download')}</div>
  </div></details>`;
 }
 
@@ -527,14 +528,14 @@ function guidedAssistantPanel(b,run,section){
  const active=assistantState.activity?.runId===run.id&&assistantState.activity?.section===section;
  const visible=assistantState.result?.runId===run.id&&assistantState.result?.section===section;
  const result=assistantState.result;
- return `<details class="assistant-panel" data-run="${h(run.id)}" data-section="${h(section)}" ${active||visible?'open':''}><summary class="assistant-heading"><span><strong>Ask AI to analyze sources</strong><small>Optional · works from passages already added to this case</small></span><span class="assistant-local">Runs on your device</span></summary><div class="assistant-body">
- <p class="assistant-intro">Choose what the AI should analyze. It cannot fetch the whole report from its link. Verify every suggested claim or ATT&CK mapping before using it.</p>
+ return `<details class="assistant-panel" data-run="${h(run.id)}" data-section="${h(section)}" ${active||visible?'open':''}><summary class="assistant-heading"><span><strong>Get AI help with this section</strong><small>Optional · uses your saved source passages</small></span></summary><div class="assistant-body">
+ <p class="assistant-intro">Choose what the AI should analyze. It cannot fetch the whole report from its link. OpenAI uses project API credits and selected case context; choose on-device AI to keep processing in your browser. Verify every suggested claim or ATT&CK mapping.</p>
  ${b.candidates.length?`<form data-form="assistant">${select('assistant-scope','Which sources?',[['case','All saved passages'],...b.candidates.map(c=>[c.id,c.title])],'case')}
- ${select('assistant-model','Local AI model',MODELS.map(m=>[m.id,m.label]),MODELS[0].id)}
+ ${select('assistant-model','AI engine',assistantModels,'cloud')}
  ${select('assistant-prompt','What should AI do?',options.map(([id])=>[id,id==='summary'?'Summarize the case':id==='timeline'?'Explain attack sequence':id==='map'?'Suggest evidence-backed ATT&CK techniques':id==='methods'?'Explain attacker methods':id==='connection'?'Evaluate possible Zidane connections':'Suggest defensive checks']),options[0][0])}
  ${field('assistant-question','Analysis instructions',options[0][1],{rows:3,required:true,help:'The AI reads only the saved passages and scenario context. Its response will not change any saved answer.'})}
  <div class="assistant-actions"><button type="submit" class="btn primary" ${assistantState.pending?'disabled':''}>${icon('compass')}Analyze saved sources</button><span id="assistant-status" role="status" aria-live="polite">${h(active?assistantState.status:assistantState.pending?'AI is analyzing another section.':'')}</span></div></form>`:'<p>Add at least one source passage under Evidence before using AI analysis.</p>'}
- <div id="assistant-result" class="assistant-result" ${visible?'':'hidden'}><div class="assistant-result-head"><strong>AI draft — verify with source</strong><span id="assistant-result-meta">${visible?h(result.modelLabel):''}</span></div><p id="assistant-output">${visible?h(result.answer):''}</p><p class="assistant-note">This is a draft, not a verified finding. Nothing is automatically saved to your case.</p>${btn('Download draft','download-assistant',`id="assistant-download" ${visible?'':'disabled'}`,'small','download')}</div></div></details>`;
+ <div id="assistant-result" class="assistant-result" ${visible?'':'hidden'}><div class="assistant-result-head"><strong>AI draft — verify with source</strong><span id="assistant-result-meta">${visible?h(result.modelLabel):''}</span></div><p id="assistant-output">${visible?h(result.answer):''}</p><p class="assistant-note">This is a draft, not a verified finding. Nothing is automatically saved to your case.</p>${btn('Copy draft','copy-assistant',`id="assistant-copy" ${visible?'':'disabled'}`,'small')}${btn('Download draft','download-assistant',`id="assistant-download" ${visible?'':'disabled'}`,'small','download')}</div></div></details>`;
 }
 
 function mispExportCard(runId){
@@ -578,6 +579,15 @@ function clientReportView(runId){
  <div class="report-solution"><h4>${h(f.actionLabel)}</h4><p>${display(f.action)}</p><p><strong>Specific steps:</strong> ${display(f.specifics)}</p></div>
  <p class="small report-confidence">Relevance: ${h(f.relevance||'not assessed')} · Source confidence: ${h(f.evidenceConfidence)} · Zidane relevance confidence: ${h(f.relevanceConfidence)}</p></article>`).join(''):'<section class="panel"><p>Add a source passage under Evidence to start building this section.</p></section>'}</section>`;
 }
+function fillSummaryFromFindings(form){
+ const run=data('run',form.querySelector('[name="run_id"]').value),b=data('baseline',run.baseline_id);
+ const findings=b.candidates.map(c=>({c,a:run.assessments[c.id]})).filter(({a})=>a&&a.evidence_status==='supports'&&!a.evaluation?.awaiting_decision&&['retain','defer'].includes(a.evaluation?.decision));
+ const lines=(fn)=>findings.map(({c,a})=>{const value=fn(c,a);return value?.trim()?'• '+c.title+' ('+c.id+'): '+value.trim():'';}).filter(Boolean).join('\n');
+ const drafts={q2:lines(c=>c.observation),q4:lines((c,a)=>[a.connection_reason,a.targetable_function&&'Possible affected function: '+a.targetable_function,a.consequence&&'Potential impact: '+a.consequence].filter(Boolean).join(' ')),q5:lines((c,a)=>[a.next_step,a.solution_specifics].filter(Boolean).join(' ')),q6:lines((c,a)=>[a.relevance_confidence?.level&&'Relevance confidence: '+a.relevance_confidence.level,a.relevance_confidence?.reason,a.unknowns,a.assumptions&&'Assumptions: '+a.assumptions].filter(Boolean).join(' '))};
+ let count=0;
+ for(const [name,value] of Object.entries(drafts)){const field=form.querySelector('[name="'+name+'"]');if(field&&!field.value.trim()&&value){field.value=value;count++;}}
+ if(count){dirty=true;updateStorageStatus();notify('Filled '+count+' empty answer(s) from saved findings. Review and edit before saving.');}else notify('No empty answers can be filled from supported retain/defer findings. Your existing answers are unchanged.');
+}
 function summaryAnswerField(question,index,value,confirmed){
  const hints=[
   'Briefly describe the campaign and when it happened, if known.',
@@ -592,25 +602,27 @@ function summaryAnswerField(question,index,value,confirmed){
  return field(`q${index}`,zidaneQuestions[index]??`${index+1}. ${question}`,value,{rows:3,placeholder:confirmed?hints[index]:'Answer using your saved evidence; say when something is unknown.',help:index===3?'Describe the behavior in plain language. MITRE ATT&CK is an optional reference that categorizes how cyber attackers operate; you do not need to use it.':''});
 }
 function analysisPage() {
- const mine=ownRuns();if(!mine.some(r=>r.id===ui.runId))ui.runId=mine[0]?.id??null;
+ const mine=ownRuns();if(!mine.some(r=>r.id===ui.runId)){ui.runId=mine[0]?.id??null;if(ui.runId){const run=data('run',ui.runId),b=data('baseline',run.baseline_id),next=nextCaseStep(b,run);ui.analysisTab=next.tab;ui.candidateId=next.candidate??null;ui.assessmentStep=0;}}
  let out=head('Analysis','Analyze reports','Review evidence, connect it to Zidane, and create a report your team can review.',btn('Add a report','create-case','','small','plus'));
  if(!ui.runId)return out+`<section class="panel">${empty('Choose a case to begin','Your analysis starts with source evidence and blank decisions.',btn('Choose a saved case','new-run','','primary','arrow')+btn('Create a case','create-case','','small','plus'))}</section>`+workflowDetails('attackBrowseOpen','Explore ATT&CK techniques before starting','Browse attacker goals and techniques. Once a case exists, select a technique directly in its Evidence or ATT&CK tab.',attackLibraryPage(true));
- const r=repo().get('run',ui.runId),run=r.data,b=data('baseline',run.baseline_id),done=run.status==='complete',progress=caseProgress(b,run);
- out+=`<div class="toolbar">${select('active-run','Your case',mine.map(r=>[r.id,runLabel(r)]),ui.runId,'data-change="active-run"')}${badge(run.status)}${btn('Start another analysis','new-run','','small','plus')}</div><div class="snapshot-label"><span>${h(b.name)}</span><span>${b.candidates.length} source passage${b.candidates.length===1?'':'s'}</span></div><div class="progress-area"><progress value="${progress.decided+progress.answered}" max="${b.candidates.length+b.ruleset.questions.length}" aria-label="Case completion progress"></progress><small>${progress.decided}/${b.candidates.length} passage decisions · ${progress.answered}/${b.ruleset.questions.length} case answers saved</small></div>${tabs([['about','1. About Zidane'],['assessment','2. Evidence'],['general-summary','3. Case overview'],['attack','4. ATT&CK techniques'],['zidane-summary','5. Zidane relevance'],['report','6. Your report'],['complete','7. Finish']],ui.analysisTab,'analysisTab')}`;
+ const r=repo().get('run',ui.runId),run=r.data,b=data('baseline',run.baseline_id),done=run.status==='complete',progress=caseProgress(b,run),next=nextCaseStep(b,run);
+ const caseTabs=[['about','About Zidane'],['assessment','Evidence'],['general-summary','Case overview'],['attack','ATT&CK'],['zidane-summary','Zidane relevance'],['report','Your report'],['complete','Finish']];
+ const completeTabs={assessment:progress.pending.length===0&&b.candidates.length>0,'general-summary':[0,1,2].every(i=>run.summary[String(i)]?.trim()),attack:!!run.summary['3']?.trim(),'zidane-summary':[4,5,6].every(i=>run.summary[String(i)]?.trim()),report:done,complete:done};
+ out+=`<div class="toolbar">${select('active-run','Your case',mine.map(r=>[r.id,runLabel(r)]),ui.runId,'data-change="active-run"')}${badge(run.status)}${btn('Start another analysis','new-run','','small','plus')}</div><div class="snapshot-label"><span>${h(b.name)}</span><span>${b.candidates.length} source passage${b.candidates.length===1?'':'s'}</span></div><div class="progress-area"><progress value="${progress.decided+progress.answered}" max="${b.candidates.length+b.ruleset.questions.length}" aria-label="Case completion progress"></progress><small>${progress.decided}/${b.candidates.length} passage decisions · ${progress.answered}/${b.ruleset.questions.length} case answers saved</small></div><div class="case-steps" role="group" aria-label="Case workflow">${caseTabs.map(([key,label],i)=>`<button type="button" class="case-step ${ui.analysisTab===key?'active':''} ${completeTabs[key]?'completed':''}" ${ui.analysisTab===key?'aria-current="step"':''} data-action="tab" data-group="analysisTab" data-tab="${key}"><span>${completeTabs[key]?'✓':i+1}</span><strong>${h(label)}</strong></button>`).join('')}</div><div class="case-next"><div><strong>${done?'Analysis complete':progress.ready?'Ready to review and finish':'Next recommended step'}</strong><p>${done?'The initial analysis is frozen. Export it or review the report.':progress.ready?'Check your report before sending it for independent review.':h(next.label)+'. Your saved work is kept as you move through the case.'}</p></div>${ui.analysisTab!==next.tab||(next.candidate&&next.candidate!==ui.candidateId)?btn(next.label,'resume-case',`data-id="${h(run.id)}"`,'primary small','arrow'):''}</div>`;
  if(ui.analysisTab==='about') {
   out+=`<section class="panel"><h2>Start this case</h2><p>Zidane is a fictional program developing a transportable microreactor to supply dependable power, including for remote or mission-critical use. Assess the source report against this mission; do not assume Zidane was targeted or uses the same systems.</p>${Object.values(b.sources).map(s=>`<p>${C.validUrl(s.url)?`<a href="${h(s.url)}" target="_blank" rel="noopener noreferrer">${h(s.title)} ↗</a>`:h(s.title)} · ${h(s.publisher)}</p>`).join('')}<div class="button-row">${done?caseStepButton('report','View report'):caseStepButton('assessment',b.candidates.length?'Start reviewing evidence':'Add source evidence')}</div></section>${scenarioGuide(b.profile)}${snapshotDetails(b)}${workflowDetails('caseAboutOpen','More about Zidane','Read the project overview using the context saved with this case.',aboutPage(b.profile,true))}`;
  }else if(ui.analysisTab==='assessment') {
   if(!b.candidates.some(c=>c.id===ui.candidateId))ui.candidateId=b.candidates[0]?.id??null;
   if(!ui.candidateId){const source=Object.values(b.sources)[0];return out+`<section class="panel empty-source"><h2>Start with your source</h2><p>Open the report, find a passage describing what happened, and add it here. You can add more as you read.</p><div class="button-row">${source&&C.validUrl(source.url)?`<a class="btn small" href="${h(source.url)}" target="_blank" rel="noopener noreferrer">${icon('external')}Open source website</a>`:''}${!done&&source?btn('Add a passage','add-passage',`data-id="${h(run.id)}"`,'primary','plus'):''}</div><p class="small">The app does not automatically read the website. Open the report, then use Add evidence to paste a section and extract passages with AI, or enter them manually.</p></section>`;}
   const c=b.candidates.find(c=>c.id===ui.candidateId),a=run.assessments[c.id];
-  out+=`<div class="toolbar passage-toolbar">${select('active-candidate','Passage to review',b.candidates.map((c,i)=>[c.id,(i+1)+'. '+c.title+' — '+passageState(b,run,c)]),ui.candidateId,'data-change="candidate"')}${a?(a.evaluation.awaiting_decision?badge('unassessed','decision needed'):badge(a.evaluation.decision)):badge('unassessed')}${!done?btn('Add a passage','add-passage',`data-id="${h(run.id)}"`,'small','plus'):''}</div><div class="analysis-workbench"><div class="analysis-evidence">${evidenceBox(c,b.sources[c.source_id])}${exampleForPassage(c,b)}${assistantPanel(b,c,run)}${a?decisionBox(a.evaluation):''}</div><section class="panel assessment-panel">${done?`<div class="lock-note">${icon('lock')}Initial analysis is frozen. Reviewer decisions are recorded separately.</div>${readonlyAssessment(a)}`:aiReviewPanel(r,b,c)+`<details data-workflow-detail="manualAssessmentOpen" ${ui.manualAssessmentOpen?'open':''}><summary>Review and edit assessment fields</summary>${assessmentForm(r,b,c)}</details>`}</section></div>`;
+  out+=`<div class="toolbar passage-toolbar">${select('active-candidate','Passage to review',b.candidates.map((c,i)=>[c.id,(i+1)+'. '+c.title+' — '+passageState(b,run,c)]),ui.candidateId,'data-change="candidate"')}${a?(a.evaluation.awaiting_decision?badge('unassessed','decision needed'):badge(a.evaluation.decision)):badge('unassessed')}${!done?btn('Add a passage','add-passage',`data-id="${h(run.id)}"`,'small','plus'):''}</div><div class="analysis-workbench"><div class="analysis-evidence">${evidenceBox(c,b.sources[c.source_id])}${exampleForPassage(c,b)}${assistantPanel(b,c,run)}${a?decisionBox(a.evaluation):''}</div><section class="panel assessment-panel">${done?`<div class="lock-note">${icon('lock')}Initial analysis is frozen. Reviewer decisions are recorded separately.</div>${readonlyAssessment(a)}`:aiReviewPanel(r,b,c)+`<details data-workflow-detail="manualAssessmentOpen" ${ui.manualAssessmentOpen===false?'':'open'}><summary>Review and edit assessment</summary>${assessmentForm(r,b,c)}</details>`}</section></div>`;
  }else if(ui.analysisTab==='general-summary'||ui.analysisTab==='zidane-summary'||ui.analysisTab==='summary') {
   const isGeneral=ui.analysisTab!=='zidane-summary';
   const fields=isGeneral?[0,1,2]:[4,5,6];
   const title=isGeneral?'Case overview':'Relevance to Zidane';
   const description=isGeneral?'Explain the reported incident, who was targeted, and what the attackers did. Focus on the source report—not Zidane.':'Focus on three things: what part of Zidane could be affected, what action to take, and what still needs to be checked.';
   const next=isGeneral?'Next, open ATT&CK techniques to describe the attacker methods, then explain the Zidane connection.':'Your answers will appear together in Your report.';
-  out+=`<section class="panel"><div class="assessment-intro"><h2>${title}</h2><p>${description} Use your saved evidence and say when information is unknown.</p></div><form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<fieldset ${done?'disabled':''}>${fields.filter(i=>i<b.ruleset.questions.length).map(i=>summaryAnswerField(b.ruleset.questions[i],i,run.summary[String(i)]??'',b.ruleset.questions_confirmed)).join('')}</fieldset>${done?'<p class="lock-note">Initial answers are frozen. Reviewer changes do not rewrite this summary.</p>':formFooter(isGeneral?'Save & continue to ATT&CK':'Save & view your report',next)}</form></section>${guidedAssistantPanel(b,run,isGeneral?'general':'zidane')}`;
+  out+=`<section class="panel"><div class="assessment-intro"><h2>${title}</h2><p>${description} Use your saved evidence and say when information is unknown.</p></div><form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<fieldset ${done?'disabled':''}>${!done?`<div class="summary-assist"><p>Reuse evidence you already assessed instead of typing it again. Only empty answers will be filled.</p>${btn('Use saved findings','use-findings','','small')}</div>`:''}${fields.filter(i=>i<b.ruleset.questions.length).map(i=>summaryAnswerField(b.ruleset.questions[i],i,run.summary[String(i)]??'',b.ruleset.questions_confirmed)).join('')}</fieldset>${done?'<p class="lock-note">Initial answers are frozen. Reviewer changes do not rewrite this summary.</p>':formFooter(isGeneral?'Save & continue to ATT&CK':'Save & view your report',next)}</form></section>${guidedAssistantPanel(b,run,isGeneral?'general':'zidane')}`;
  }else if(ui.analysisTab==='attack'){
   const mappings=b.candidates.flatMap(c=>(run.assessments[c.id]?.attack_ids??[]).map(id=>({id,c})));
   const techniqueName=Object.fromEntries((getAttackCatalog(ui.attackDomain)?.techniques??[]).map(t=>[t.id,t.name]));
@@ -718,17 +730,17 @@ function aiIntakePanel(){
 
 function aiReviewPanel(record,b,c){
  const key=record.id+'|'+c.id,entry=aiDrafts.get(key);
- return '<section class="panel" data-ai-review data-run="'+h(record.id)+'" data-candidate="'+h(c.id)+'"><h2>AI-assisted intelligence filtering</h2><p>Generate a draft interpretation, Zidane relevance, recommended action, and suggested decision. You verify the evidence and approve the assessment.</p><details><summary>AI engine and privacy</summary>'+filterEngineFields()+'</details><div class="button-row">'+btn('Draft assessment with AI','ai-filter','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><div data-ai-filter-result>'+(entry&&entry.fingerprint===b.fingerprint?aiDraftHtml(entry.draft,b,entry.model):'')+'</div></section>';
+ return '<section class="ai-review-card" data-ai-review data-run="'+h(record.id)+'" data-candidate="'+h(c.id)+'"><h3>Start with an AI draft (optional)</h3><p>AI can fill the assessment below from this passage. Review the draft, verify the evidence, and choose your own decision. Or complete the form manually.</p><details><summary>AI engine and privacy</summary>'+filterEngineFields()+'</details><div class="button-row">'+btn('Draft this assessment','ai-filter','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><div data-ai-filter-result>'+(entry&&entry.fingerprint===b.fingerprint?aiDraftHtml(entry.draft,b,entry.model):'')+'</div></section>';
 }
 
 function aiDraftHtml(d,b,model){
  const rows=[['What the report supports',d.evidence_reason],['Possible relevance to Zidane',d.connection_reason],['Potential impact',d.consequence],['Recommended action',d.next_step],['Specific checks',d.solution_specifics],['Unknowns and assumptions',[d.unknowns,d.assumptions].filter(Boolean).join(' ')],['Suggested decision',d.decision_reason]];
  const assets=d.profile_asset_ids.map(id=>b.profile.assets.find(a=>a.id===id)).filter(Boolean);
- return '<div class="ai-filter-draft"><h3>AI draft — '+h(title(d.suggested_decision))+'</h3><p class="small">'+h(model)+' · Not verified or saved</p><dl class="guide-definitions">'+rows.filter(([,v])=>v).map(([label,value])=>'<div><dt>'+h(label)+'</dt><dd>'+h(value)+'</dd></div>').join('')+'</dl><p class="small">Relevant company context: '+h(assets.map(a=>a.name+' ('+a.status+')').join(', ')||'No specific profile entries identified')+'. Confidence in evidence: '+h(d.evidence_level)+'; relevance: '+h(d.relevance_level)+'.</p><div class="button-row">'+btn('Use draft in assessment','ai-apply','','primary','arrow')+'</div><p class="help">Review or edit the prefilled fields. The AI cannot mark evidence verified, establish a connection, or choose your final decision.</p></div>';
+ return '<div class="ai-filter-draft"><h3>AI draft — '+h(title(d.suggested_decision))+'</h3><p class="small">'+h(model)+' · Not verified or saved</p><dl class="guide-definitions">'+rows.filter(([,v])=>v).map(([label,value])=>'<div><dt>'+h(label)+'</dt><dd>'+h(value)+'</dd></div>').join('')+'</dl><p class="small">Relevant company context: '+h(assets.map(a=>a.name+' ('+a.status+')').join(', ')||'No specific profile entries identified')+'. Confidence in evidence: '+h(d.evidence_level)+'; relevance: '+h(d.relevance_level)+'.</p><div class="button-row">'+btn('Fill assessment for review','ai-apply','','primary','arrow')+'</div><p class="help">Review or edit the prefilled fields. The AI cannot mark evidence verified, establish a connection, or choose your final decision.</p></div>';
 }
 
 async function requestFilter(task,payload,panel){
- if(filterBusy||assistant.running)throw Error('Finish the current AI request first.');
+ if(filterBusy||assistant.running||assistantState.pending||triageAi.pending)throw Error('Finish the current AI request first.');
  const engine=panel.querySelector('[name="ai-filter-engine"]').value;
  const status=panel.querySelector('[data-ai-filter-status]');
  const buttons=[...panel.querySelectorAll('[data-action="ai-extract"],[data-action="ai-filter"]')];
@@ -786,7 +798,7 @@ function applyFilterDraft(target){
  const panel=target.closest('[data-ai-review]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id);
  const entry=aiDrafts.get(record.id+'|'+panel.dataset.candidate),form=document.querySelector('form[data-form="assessment"]');
  if(!entry||entry.fingerprint!==b.fingerprint||!form||form.querySelector('[name="candidate_id"]').value!==panel.dataset.candidate)throw Error('The case changed. Generate a fresh draft.');
- if(!window.confirm('Fill the assessment fields with this AI draft? Existing unsaved assessment text in these fields may be replaced. Your final decision will remain your own.'))return;
+ if((dirty||record.data.assessments[panel.dataset.candidate])&&!window.confirm('Replace assessment fields with this AI draft? Your existing text and verification choices may change. Nothing is saved until you save the assessment.'))return;
  const d=entry.draft;
  const fields=['evidence_reason','required_access','connection_reason','zidane_pathway','targetable_function','consequence','next_step','solution_specifics','defensive_requirement','intelligence_requirement','assumptions','unknowns','evidence_confidence_reason','relevance_confidence_reason','relevance','evidence_level','relevance_level'];
  for(const key of fields){const el=form.querySelector('[name="'+key+'"]');if(el&&d[key])el.value=d[key];}
@@ -878,30 +890,42 @@ function serializeAssessment(form) {
  a.relevance_confidence={level:fd.get('relevance_level'),reason:String(fd.get('relevance_confidence_reason')??'').trim()};a.essential_unknowns=fd.has('essential_unknowns');return a;
 }
 const splitList=value=>[...new Set(String(value??'').split(',').map(s=>s.trim()).filter(Boolean))];
+async function askCaseAI({baseline,candidateIds,question,model,onProgress=()=>{},onText=()=>{}}){
+ if(model!=='cloud')return assistant.ask({baseline,candidateIds,question,model,onProgress,onText});
+ const ids=[...new Set(candidateIds)];const candidates=baseline.candidates.filter(c=>ids.includes(c.id));
+ if(!ids.length||candidates.length!==ids.length)throw Error('Select valid source evidence.');
+ const sources=Object.fromEntries(candidates.map(c=>[c.source_id,baseline.sources[c.source_id]]));
+ const context={campaign:baseline.campaign,profile:baseline.profile,ruleset:baseline.ruleset,sources,candidates};
+ onProgress({text:'Sending selected evidence to OpenAI…'});
+ const response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'ask',baseline:context,candidateIds:ids,question})});
+ const result=await response.json().catch(()=>({error:'Cloud AI is unavailable on this host.'}));
+ if(!response.ok||typeof result.draft?.answer!=='string'||!result.draft.answer.trim())throw Error(result.error||'No usable AI draft was returned.');
+ return result.draft.answer.trim();
+}
 async function analyzeWithAssistant(form, values) {
- if(assistantState.pending)return;
+ if(assistantState.pending||triageAi.pending||filterBusy||assistant.running){notify('Finish the current AI request first.',true);return;}
  const panel=form.closest('.assistant-panel'),runId=panel.dataset.run,candidateId=panel.dataset.candidate||null,section=panel.dataset.section||'evidence';
  const run=repo().get('run',runId).data,baseline=data('baseline',run.baseline_id);
  const scope=values['assistant-scope'], ids=scope==='case'?baseline.candidates.map(c=>c.id):[scope==='passage'?candidateId:scope];
  const question=String(values['assistant-question']??'').trim(), model=values['assistant-model'];
  const submit=form.querySelector('button[type="submit"]');
- const matches=()=>{const current=document.querySelector('.assistant-panel');return current?.dataset.run===runId&&(current.dataset.section||'evidence')===section;};
+ const matches=()=>{const current=document.querySelector('.assistant-panel');return current?.dataset.run===runId&&(current.dataset.section||'evidence')===section&&(section!=='evidence'||scope==='case'||current.dataset.candidate===candidateId)?current:null;};
  const showStatus=text=>{assistantState.status=text;const node=matches()?.querySelector('#assistant-status');if(node)node.textContent=text;};
  const showText=text=>{const current=matches(),box=current?.querySelector('#assistant-result'),output=current?.querySelector('#assistant-output');if(box&&output){box.hidden=false;output.textContent=text;}};
  assistantState.pending=true;assistantState.activity={runId,candidateId,scope,section};assistantState.result=null;submit.disabled=true;showStatus('Preparing analysis…');
- const downloadButton=panel.querySelector('#assistant-download');if(downloadButton)downloadButton.disabled=true;
+ for(const button of panel.querySelectorAll('#assistant-download,#assistant-copy'))button.disabled=true;
  const oldResult=panel.querySelector('#assistant-result');if(oldResult)oldResult.hidden=true;
  try {
-  const answer=await assistant.ask({baseline,candidateIds:ids,question,model,onProgress:r=>showStatus(r.text||'Loading model…'),onText:showText});
-  const modelLabel=MODELS.find(m=>m.id===model)?.label??model;
+  const answer=await askCaseAI({baseline,candidateIds:ids,question,model,onProgress:r=>showStatus(r.text||'Analyzing evidence…'),onText:showText});
+  const modelLabel=assistantModels.find(m=>m[0]===model)?.[1]??model;
   assistantState.result={runId,candidateId,scope,section,ids,question,modelLabel,answer,caseName:baseline.name,fingerprint:baseline.fingerprint};
   const meta=matches()?.querySelector('#assistant-result-meta');if(meta)meta.textContent=`${modelLabel} · ${ids.join(', ')}`;
-  const download=matches()?.querySelector('#assistant-download');if(download)download.disabled=false;
+  for(const button of matches()?.querySelectorAll('#assistant-download,#assistant-copy')??[])button.disabled=false;
   showText(answer);showStatus('Draft ready. Review it against the original reporting.');
  } catch(error) {
   const incomplete=matches()?.querySelector('#assistant-result');if(incomplete)incomplete.hidden=true;
   showStatus('Analysis could not be completed.');
-  notify(error?.message||'The local model could not start. Check browser support and try again.',true);
+  notify(error?.message||'AI analysis could not start. Check the AI engine or try again.',true);
  } finally {
   assistantState.pending=false;submit.disabled=false;
   const active=document.querySelector('.assistant-panel');
@@ -993,11 +1017,13 @@ document.addEventListener('click',async event=>{
   else if(action==='ai-extract'){await extractIntoCase(target);}
   else if(action==='ai-filter'){await generateAssessmentDraft(target);}
   else if(action==='ai-apply'){applyFilterDraft(target);}
+   else if(action==='use-findings'){fillSummaryFromFindings(target.closest('form[data-form="summary"]'));}
   else if(action==='inline-attack-load'){await loadInlineAttack(target.closest('[data-inline-attack]'));}
   else if(action==='inline-attack-add'||action==='inline-attack-remove'){updateInlineAttack(target.closest('[data-inline-attack]'),action,id);}
   else if(action==='retry-attack'){attackLoadError='';if(refreshCaseAttackPicker())ensureAttackCatalog();else render();}
   else if(action==='download-volt-example')download('zidane_volt_typhoon_worked_example.md',exampleMarkdown(),'text/markdown;charset=utf-8');
-  else if(action==='download-assistant'&&assistantState.result){const r=assistantState.result;download('zidane_ai_draft.txt',`AI draft — check against the source\nCase: ${r.caseName}\nFingerprint: ${r.fingerprint}\nEvidence: ${r.ids.join(', ')}\nModel: ${r.modelLabel}\nQuestion: ${r.question}\n\n${r.answer}\n`,'text/plain;charset=utf-8');}
+  else if(action==='copy-assistant'&&assistantState.result){await navigator.clipboard.writeText(assistantState.result.answer);notify('AI draft copied. Verify it before adding it to your assessment.');}
+   else if(action==='download-assistant'&&assistantState.result){const r=assistantState.result;download('zidane_ai_draft.txt',`AI draft — check against the source\nCase: ${r.caseName}\nFingerprint: ${r.fingerprint}\nEvidence: ${r.ids.join(', ')}\nModel: ${r.modelLabel}\nQuestion: ${r.question}\n\n${r.answer}\n`,'text/plain;charset=utf-8');}
   else if(action==='goto-import'){navigate('exports');document.querySelector('#import-panel')?.scrollIntoView({block:'center',behavior:'smooth'});}
   else if(action==='open-run'||action==='resume-case'){const run=data('run',id),b=data('baseline',run.baseline_id),next=nextCaseStep(b,run);navigate('analysis',{runId:id,analysisTab:next.tab,assessmentStep:0,candidateId:next.candidate??null});}
   else if(action==='open-exports')navigate('exports',{exportRun:id});
@@ -1065,7 +1091,7 @@ document.addEventListener('change',async event=>{
   const map={'triage-capacity':'triageCapacity','triage-filter':'triageFilter','active-run':'runId','candidate':'candidateId','review-run':'reviewRunId','review-candidate':'reviewCandidateId','profile-version':'profileVersion','rules-version':'rulesVersion','campaign':'evidenceCampaign','compare-left':'leftRun','compare-right':'rightRun','export-run':'exportRun'};
   if(!allowLeave()){if(map[change]&&ui[map[change]]!=null)target.value=ui[map[change]];return;}dirty=false;
   if(map[change])ui[map[change]]=target.value;
-  if(change==='active-run')ui.candidateId=null;if(['active-run','candidate'].includes(change))ui.assessmentStep=0;if(change==='review-run')ui.reviewCandidateId=null;if(change==='compare-left')ui.rightRun=null;render();
+  if(change==='active-run'){const run=data('run',ui.runId),b=data('baseline',run.baseline_id),next=nextCaseStep(b,run);ui.analysisTab=next.tab;ui.candidateId=next.candidate??null;}if(['active-run','candidate'].includes(change))ui.assessmentStep=0;if(change==='review-run')ui.reviewCandidateId=null;if(change==='compare-left')ui.rightRun=null;render();
  }catch(error){notify(error.message,true);}
 });
 function stageImportFiles(items) {
