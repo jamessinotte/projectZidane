@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "npm run check && node --check api/ai.js && node --check dist/ai-filter.js && node --check dist/attack-catalog.js",
+  "buildCommand": "npm run check && node --check api/ai.js && node --check dist/ai-filter.js && node --check dist/attack-catalog.js && node --test tests/intelligence.test.mjs",
   "installCommand": "",
   "outputDirectory": "dist",
   "functions": {

@@ -493,6 +493,14 @@ export function validateMispImport(payload) {
   for(const r of e.EventReport){checkId(r.uuid);requireThat(present(r.name)&&r.name.length<=256&&present(r.content)&&timestamp(r.timestamp)&&r.distribution==='5'&&r.sharing_group_id==='0'&&r.deleted===false,'Invalid MISP EventReport.');}
   return true;
 }
+// Shared tags indicate reviewed analytical context, never confirmed exposure.
+export function zidaneProfileContext(profile,assessment){
+ const ids=new Set(assessment?.profile_asset_ids??[]);
+ return (profile?.assets??[]).filter(p=>ids.has(p.id)&&['confirmed','assumption'].includes(p.status)).map(p=>{
+  const value=String(p.id).trim().toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100);
+  return {id:p.id,name:p.name,status:p.status,tag:'zidane:'+(p.status==='confirmed'?'confirmed-context':'conditional-context')+'="'+value+'"'};
+ }).filter(p=>!p.tag.endsWith('=""'));
+}
 export async function mispPayload(bundle) {
   const {run, baseline: b} = bundle;
   requireThat(run.status === 'complete', 'Complete the analyst run before preparing a MISP event.');
@@ -534,6 +542,8 @@ export async function mispPayload(bundle) {
   }
   const campaignTag=b.campaign.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100);
   const techniqueIds=[...new Set(retained.flatMap(i=>(i.assessment.attack_ids??[]).filter(id=>/^T\d{4}(?:\.\d{3})?$/.test(id)&&String(i.assessment.notes??'').includes('ATT&CK '+id+':'))))].sort();
+  const profileContexts=retained.flatMap(i=>zidaneProfileContext(b.profile,i.assessment));
+  const profileTags=[...new Set(profileContexts.map(p=>p.tag))].sort();
   const paragraphs=['# Project Zidane — reviewed threat intelligence','This is an analytical assessment for a fictional program, not an incident or a confirmed exposure. Only independently reviewed retained findings appear below. Source and assessment confidence are separate from threat severity.','## Reviewed findings ('+retained.length+')'];
   for(const i of retained){
     const a=i.assessment,c=i.candidate;
@@ -543,9 +553,10 @@ export async function mispPayload(bundle) {
     for(const [label,val] of [['Implementation specifics',a.solution_specifics],['Remaining unknowns',a.unknowns],['Assumptions',a.assumptions],['Reviewer rationale',i.review_history.at(-1)?.reason]])if(present(val))paragraphs.push('**'+label+'**\n'+mispMarkdownValue(val));
     paragraphs.push('**Confidence**\n'+mispMarkdownValue('Evidence: '+a.evidence_confidence.level+'; relevance: '+a.relevance_confidence.level));
   }
+  if(profileContexts.length)paragraphs.push('## Shared Zidane context',...Array.from(new Map(profileContexts.map(p=>[p.tag,p])).values()).map(p=>mispMarkdownValue(p.name+' — '+(p.status==='confirmed'?'documented scenario context':'conditional assumption')+'; not evidence of exposure.')));
   paragraphs.push('## Scope and provenance',mispMarkdownValue('Case: '+b.name+' | Profile: '+b.profile.version+' | Rules: '+b.ruleset.version+' | Source coverage: '+(Object.values(b.sources).every(s=>s.coverage==='complete')?'complete as recorded':'incomplete')+'. Deferred and excluded findings remain in the local audit; the initial case summary is not exported.'));
   const eventReport={uuid:await uuid5(eventId,'reviewed-executive-report'),name:'Zidane — reviewed findings and recommendations',content:paragraphs.join('\n\n'),distribution:'5',sharing_group_id:'0',timestamp:stamp,deleted:false};
-  const payload={Event:{uuid:eventId,info:mispHeading('Project Zidane analytical assessment — '+b.campaign+' (fictional program)'),date:date.toISOString().slice(0,10),timestamp:stamp,distribution:'0',sharing_group_id:'0',published:false,analysis:'1',threat_level_id:'4',disable_correlation:true,attribute_count:String(attributes.length),Attribute:attributes.map(a=>({...a,sharing_group_id:'0',deleted:false,...(a.Tag?{Tag:a.Tag.map(t=>mispTag(t.name))}:{})})),EventReport:[eventReport],Tag:['zidane:context="fictional-company"','zidane:workflow="reviewed-findings"','zidane:triage="retain"',...(campaignTag?['zidane:campaign="'+campaignTag+'"']:[]),...techniqueIds.map(id=>'zidane:attack-technique="'+id+'"')].map(mispTag)}};
+  const payload={Event:{uuid:eventId,info:mispHeading('Project Zidane analytical assessment — '+b.campaign+' (fictional program)'),date:date.toISOString().slice(0,10),timestamp:stamp,distribution:'0',sharing_group_id:'0',published:false,analysis:'1',threat_level_id:'4',disable_correlation:true,attribute_count:String(attributes.length),Attribute:attributes.map(a=>({...a,sharing_group_id:'0',deleted:false,...(a.Tag?{Tag:a.Tag.map(t=>mispTag(t.name))}:{})})),EventReport:[eventReport],Tag:['zidane:context="fictional-company"','zidane:workflow="reviewed-findings"','zidane:triage="retain"',...(campaignTag?['zidane:campaign="'+campaignTag+'"']:[]),...techniqueIds.map(id=>'zidane:attack-technique="'+id+'"'),...profileTags].map(mispTag)}};
   validateMispImport(payload);
   return payload;
 }

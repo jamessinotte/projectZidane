@@ -58,3 +58,14 @@ test('AI prompt carries frozen rules, not invented source grades, and fits both 
    assert.match(m[1].content,/draft, not a saved decision/);
  }
 });
+
+test('review capacity reserves a deferred slot without modifying disposition',()=>{
+ const rows=[{key:'r1',decision:'retain',score:90},{key:'r2',decision:'retain',score:80},{key:'d1',decision:'defer',score:85},{key:'d2',decision:'defer',score:60},{key:'x',decision:'exclude',score:100}].map(r=>({...r,needsReview:true,publisherCount:1}));
+ assert.deepEqual(T.prioritizeReview(rows,2),{queue:['r1','d1'],overflow:['r2','d2']});
+ assert.deepEqual(T.prioritizeReview(rows,1).queue,['r1']);
+ assert.deepEqual(T.prioritizeReview(rows,10).queue,['r1','d1','r2','d2']);
+});
+test('shared company tags distinguish documented scenario context from assumptions and omit absent entries',()=>{
+ const profile={assets:[{id:'supplier',name:'Supplier',status:'confirmed'},{id:'remote',name:'Remote',status:'assumption'},{id:'absent',name:'Absent',status:'absent'}]};
+ assert.deepEqual(C.zidaneProfileContext(profile,{profile_asset_ids:['supplier','remote','absent','unknown']}).map(x=>x.tag),['zidane:confirmed-context="supplier"','zidane:conditional-context="remote"']);
+});
