@@ -1,4 +1,5 @@
 import {makeMessages} from '../dist/assistant.js';
+import {synthesisMessages,validateSynthesis} from '../dist/combined.js';
 import {validateSourceUrl,sameWebsite} from './source.js';
 import { extractMessages, parseExtractedPassages, triageMessages, parseTriageDraft } from '../dist/ai-filter.js';
 
@@ -10,6 +11,7 @@ const enumStr = values => ({type:'string',enum:values});
 const assessmentFields = ['evidence_reason','required_access','connection_reason','zidane_pathway','targetable_function','consequence','next_step','solution_specifics','defensive_requirement','intelligence_requirement','assumptions','unknowns','evidence_confidence_reason','relevance_confidence_reason','decision_reason'];
 const schemas = {
  ask: objectSchema({answer:str}),
+ synthesis: objectSchema({overview:str,insights:{type:'array',items:objectSchema({text:str,evidence_ids:{type:'array',items:str}})},actions:{type:'array',items:objectSchema({text:str,evidence_ids:{type:'array',items:str}})},uncertainties:{type:'array',items:str}}),
  extract: objectSchema({passages:{type:'array',items:objectSchema({title:str,quote:str,observation:str})}}),
  triage: objectSchema({...Object.fromEntries(assessmentFields.map(k=>[k,str])),relevance:enumStr(['directly relevant','strongly analogous','generally instructive','background']),evidence_level:enumStr(['low','medium','high']),relevance_level:enumStr(['low','medium','high']),suggested_decision:enumStr(['retain','defer','exclude']),profile_asset_ids:{type:'array',items:str}})
 };
@@ -88,6 +90,8 @@ export default async function handler(req,res){
   else if(body.task==='triage'){
    baseline=body.baseline;candidate=baseline?.candidates?.find(c=>c.id===body.candidateId);
    messages=triageMessages(baseline,candidate);
+  }else if(body.task==='synthesis'){
+   messages=synthesisMessages(body.assessment);
   }else if(body.task==='ask'){
    baseline=body.baseline;messages=makeMessages(baseline,body.candidateIds,body.question);
   }else return res.status(400).json({error:'Unknown analysis task.'});
@@ -108,7 +112,8 @@ export default async function handler(req,res){
   const raw=(result.output||[]).flatMap(item=>item.type==='message'?item.content||[]:[]).filter(item=>item.type==='output_text').map(item=>item.text).join('');
   if(!raw)return res.status(502).json({error:'No usable draft was returned.'});
   const draft=body.task==='extract'?parseExtractedPassages(raw,body.report,body.location):body.task==='triage'?parseTriageDraft(raw,baseline):JSON.parse(raw);
-  if(body.task==='ask'&&(typeof draft.answer!=='string'||!draft.answer.trim()))throw Error('Empty assistant draft');
+  if(body.task==='synthesis')validateSynthesis(draft,body.assessment);
+   if(body.task==='ask'&&(typeof draft.answer!=='string'||!draft.answer.trim()))throw Error('Empty assistant draft');
   return res.status(200).json({draft,model:MODEL});
  }catch{return res.status(502).json({error:'The AI request failed or timed out. Try again or use the local model.'});}
 }
