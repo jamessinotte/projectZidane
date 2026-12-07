@@ -303,3 +303,6 @@ table{font-size:.87rem}thead{background:#f7f7f8}th{font-size:.73rem;color:#686a6
 @media(max-width:650px){.article-url-card{padding:10px}.article-url-card .button-row>.btn.primary{width:100%;justify-content:center}}
 
 .full-assessment-filled{padding:10px 12px;margin-top:10px;border:1px solid #d5e3ef;border-radius:6px;background:#f8fbfe}.full-assessment-filled strong{display:flex;align-items:center;gap:6px;color:#254b6d}.full-assessment-filled strong svg{width:17px;height:17px}.full-assessment-filled p{margin:5px 0}.full-assessment-filled .button-row{margin:7px 0 0}
+
+/* Disabled feature remains visible in navigation without an active link. */
+.nav-link.nav-unavailable{opacity:.48;cursor:not-allowed;pointer-events:none;align-items:flex-start}.nav-unavailable small{display:block;font-size:.72rem;font-weight:400;margin-top:3px;line-height:1.15}

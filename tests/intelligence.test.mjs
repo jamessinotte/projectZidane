@@ -15,7 +15,7 @@ test('reviewed decisions and evidence gates govern disposition',()=>{
  assert.equal(T.classifyPassage([retained]).decision,'retain');
  assert.equal(T.classifyPassage([{...retained,validRetain:false}]).decision,'defer');
  assert.equal(T.classifyPassage([retained,{...retained,analyst:'B',decision:'exclude'}]).decision,'defer');
- assert.equal(T.classifyPassage([{...retained,decision:'exclude',reviewed:false}]).decision,'defer');
+ assert.equal(T.classifyPassage([{...retained,decision:'exclude',reviewed:false}]).decision,'exclude');
  const excluded=T.classifyPassage([{...retained,decision:'exclude'}]);
  assert.equal(T.classifyReport([excluded],'partial').decision,'defer');
  assert.equal(T.classifyReport([excluded],'complete').decision,'exclude');

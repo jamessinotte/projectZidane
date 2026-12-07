@@ -480,17 +480,18 @@ export async function uuid5(namespace, name) {
   const hex = [...hash].map(n => n.toString(16).padStart(2, '0')).join('');
   return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
 }
-// User-facing readiness and the serializer share the same review gate.
+// MISP export requires a completed analysis and eligible retained findings.
 export function mispReadiness(bundle) {
   const {run, baseline:b}=bundle;
   const reviewed=bundle.records.filter(i=>i.review_history.length).length;
-  const retained=bundle.records.filter(i=>i.review_history.length&&i.effective_evaluation.decision==='retain');
+  const retained=bundle.records.filter(i=>i.effective_evaluation.decision==='retain');
+  const reviewedRetained=retained.filter(i=>i.review_history.length).length;
   const issues=[];
   if(run.status!=='complete')issues.push('Finish the analysis first.');
-  if(reviewed!==bundle.records.length)issues.push('Have a different analyst review the remaining '+(bundle.records.length-reviewed)+' passage(s).');
-  if(!retained.length)issues.push('No independently reviewed Retain findings yet.');
+  if(!bundle.reviewed_view)issues.push('Use the latest saved decisions for MISP export.');
+  if(!retained.length)issues.push('No retained findings to export yet.');
   if(retained.some(i=>retentionIssues(i.candidate,i.assessment,b.profile,b.sources,b.ruleset.require_translation_fields??false,b.ruleset).length))issues.push('A retained finding still has evidence or profile gaps. Resolve it in a new analysis.');
-  return {ready:issues.length===0,reviewed,total:bundle.records.length,retained:retained.length,issues};
+  return {ready:issues.length===0,reviewed,total:bundle.records.length,retained:retained.length,reviewedRetained,analystOnlyRetained:retained.length-reviewedRetained,issues};
 }
 const mispTag=name=>({name,colour:'#4C829F',exportable:true});
 const mispHeading=value=>String(value??'').replace(/[\r\n]+/g,' ').trim().slice(0,250);
@@ -526,20 +527,21 @@ export function zidaneProfileContext(profile,assessment){
 export async function mispPayload(bundle) {
   const {run, baseline: b} = bundle;
   requireThat(run.status === 'complete', 'Complete the analyst run before preparing a MISP event.');
-  requireThat(bundle.reviewed_view, 'Select the reviewed decision view before preparing a MISP event.');
-  requireThat(bundle.records.every(i => i.review_history.length), 'Review every candidate, including exclusions and deferrals, before preparing a MISP event.');
+  requireThat(bundle.reviewed_view, 'Use the latest saved decisions before preparing a MISP event.');
   const retained = bundle.records.filter(i => i.effective_evaluation.decision === 'retain');
-  requireThat(retained.length > 0, 'There are no reviewed retained findings to share. Normal case exports still support an empty result.');
+  requireThat(retained.length > 0, 'There are no retained findings to share. Normal case exports still support an empty result.');
   for (const i of retained) requireThat(!retentionIssues(i.candidate, i.assessment, b.profile, b.sources, b.ruleset.require_translation_fields ?? false, b.ruleset).length, 'A retained finding does not meet the evidence and profile requirements.');
   const eventId = await uuid5(URL_NAMESPACE, `zidane:assessment:${run.id}`), attributes = [];
-  const reviewTime = bundle.records.flatMap(i => i.review_history.map(r => r.at)).sort().at(-1), date = new Date(reviewTime);
-  requireThat(Number.isFinite(date.getTime()), 'The review timestamp is invalid.'); const stamp = String(Math.floor(date.getTime() / 1000));
+  const reviewedRetained=retained.filter(i=>i.review_history.length).length;
+  const reviewStatus=reviewedRetained===retained.length?'reviewed-findings':reviewedRetained===0?'analyst-retained':'mixed-review-status';
+  const latestTime=[run.completed_at,...bundle.records.flatMap(i=>i.review_history.map(r=>r.at))].filter(Boolean).sort().at(-1), date = new Date(latestTime);
+  requireThat(Number.isFinite(date.getTime()), 'The assessment timestamp is invalid.'); const stamp = String(Math.floor(date.getTime() / 1000));
   async function attribute(key, label, value, cid = 'ZIDANE') {
     if (value == null || value === '' || (Array.isArray(value) && !value.length)) return;
     const rendered = text(value) ? value : JSON.stringify(value);
     attributes.push({uuid: await uuid5(eventId, `${cid}:${key}`), category: 'Other', type: 'text', value: `[${cid}] ${label}\n${rendered}`, comment: `${cid} | ${label}`, to_ids: false, distribution: '5', timestamp: stamp, disable_correlation: true});
   }
-  await attribute('provenance', 'Assessment provenance and limits', {fictional_company: true, run_id: run.id, baseline_id: b.id, baseline_fingerprint: b.fingerprint, profile_version: b.profile.version, rules_version: b.ruleset.version, analyst: run.analyst, questions_confirmed: b.ruleset.questions_confirmed ?? false, notice: 'Reviewed analytical findings, not evidence that this actor targets Zidane. The frozen initial summary is not included. Event date is the assessment review date; analysis remains ongoing.'});
+  await attribute('provenance', 'Assessment provenance and limits', {fictional_company: true, run_id: run.id, baseline_id: b.id, baseline_fingerprint: b.fingerprint, profile_version: b.profile.version, rules_version: b.ruleset.version, analyst: run.analyst, questions_confirmed: b.ruleset.questions_confirmed ?? false, review_status:reviewStatus, independently_reviewed_retained:reviewedRetained, analyst_only_retained:retained.length-reviewedRetained, notice: 'Retained analytical findings, not evidence that this actor targets Zidane. Analyst-only findings are not independently verified. The frozen initial summary is not included. Event date is completion or latest review; analysis remains ongoing.'});
   for (const sid of [...new Set(retained.map(i => i.source.id))].sort()) {
     const source = b.sources[sid];
     // Apply only explicit frozen source grades; ungraded records remain unknown.
@@ -560,25 +562,25 @@ export async function mispPayload(bundle) {
     }
     for (const [key, label] of Object.entries(labels)) await attribute(key, label, a[key], c.id);
     await attribute('profile', 'Frozen supporting profile entries', b.profile.assets.filter(p => a.profile_asset_ids.includes(p.id)), c.id);
-    await attribute('decision', 'Review decision and history', {initial: i.initial_evaluation, review_history: i.review_history}, c.id);
+    await attribute('decision', 'Analyst decision and optional review history', {initial: i.initial_evaluation, latest:i.effective_evaluation, review_status:i.review_history.length?'independently reviewed':'analyst-assessed; not independently reviewed', review_history: i.review_history}, c.id);
   }
   const campaignTag=b.campaign.toLowerCase().replace(/[^a-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100);
   const techniqueIds=[...new Set(retained.flatMap(i=>(i.assessment.attack_ids??[]).filter(id=>/^T\d{4}(?:\.\d{3})?$/.test(id)&&String(i.assessment.notes??'').includes('ATT&CK '+id+':'))))].sort();
   const profileContexts=retained.flatMap(i=>zidaneProfileContext(b.profile,i.assessment));
   const profileTags=[...new Set(profileContexts.map(p=>p.tag))].sort();
-  const paragraphs=['# Project Zidane — reviewed threat intelligence','This is an analytical assessment for a fictional program, not an incident or a confirmed exposure. Only independently reviewed retained findings appear below. Source and assessment confidence are separate from threat severity.','## Reviewed findings ('+retained.length+')'];
+  const paragraphs=['# Project Zidane — retained threat intelligence','This is an analytical assessment for a fictional program, not an incident or a confirmed exposure. Only eligible retained findings appear below, with their actual review status. No second reviewer is required. Source and assessment confidence are separate from threat severity.','## Retained findings ('+retained.length+')'];
   for(const i of retained){
     const a=i.assessment,c=i.candidate;
     const sourceId=await uuid5(eventId,`source:${i.source.id}`);
     const observationId=await uuid5(eventId,`${c.id}:observation`);
-    paragraphs.push('### '+mispHeading(c.id).replace(/[^a-zA-Z0-9_.-]/g,'-'), '**Finding**\n'+mispMarkdownValue(c.title), '**Source reference**\n@[attribute]('+sourceId+')\n'+mispMarkdownValue(i.source.title+' — '+c.source_location), '**Observed behavior (not a Zidane incident)**\n@[attribute]('+observationId+')\n'+mispMarkdownValue(c.observation), '**Defensive relevance**\n'+mispMarkdownValue(a.connection_reason), '**Recommended action**\n'+mispMarkdownValue(a.next_step));
+    paragraphs.push('### '+mispHeading(c.id).replace(/[^a-zA-Z0-9_.-]/g,'-'), '**Finding**\n'+mispMarkdownValue(c.title), '**Review status**\n'+mispMarkdownValue(i.review_history.length?'Independently reviewed by '+i.review_history.at(-1).reviewer:'Analyst-assessed; not independently reviewed'), '**Source reference**\n@[attribute]('+sourceId+')\n'+mispMarkdownValue(i.source.title+' — '+c.source_location), '**Observed behavior (not a Zidane incident)**\n@[attribute]('+observationId+')\n'+mispMarkdownValue(c.observation), '**Defensive relevance**\n'+mispMarkdownValue(a.connection_reason), '**Recommended action**\n'+mispMarkdownValue(a.next_step));
     for(const [label,val] of [['Implementation specifics',a.solution_specifics],['Remaining unknowns',a.unknowns],['Assumptions',a.assumptions],['Reviewer rationale',i.review_history.at(-1)?.reason]])if(present(val))paragraphs.push('**'+label+'**\n'+mispMarkdownValue(val));
     paragraphs.push('**Confidence**\n'+mispMarkdownValue('Evidence: '+a.evidence_confidence.level+'; relevance: '+a.relevance_confidence.level));
   }
   if(profileContexts.length)paragraphs.push('## Shared Zidane context',...Array.from(new Map(profileContexts.map(p=>[p.tag,p])).values()).map(p=>mispMarkdownValue(p.name+' — '+(p.status==='confirmed'?'documented scenario context':'conditional assumption')+'; not evidence of exposure.')));
   paragraphs.push('## Scope and provenance',mispMarkdownValue('Case: '+b.name+' | Profile: '+b.profile.version+' | Rules: '+b.ruleset.version+' | Source coverage: '+(Object.values(b.sources).every(s=>s.coverage==='complete')?'complete as recorded':'incomplete')+'. Deferred and excluded findings remain in the local audit; the initial case summary is not exported.'));
-  const eventReport={uuid:await uuid5(eventId,'reviewed-executive-report'),name:'Zidane — reviewed findings and recommendations',content:paragraphs.join('\n\n'),distribution:'5',sharing_group_id:'0',timestamp:stamp,deleted:false};
-  const payload={Event:{uuid:eventId,info:mispHeading('Project Zidane analytical assessment — '+b.campaign+' (fictional program)'),date:date.toISOString().slice(0,10),timestamp:stamp,distribution:'0',sharing_group_id:'0',published:false,analysis:'1',threat_level_id:'4',disable_correlation:true,attribute_count:String(attributes.length),Attribute:attributes.map(a=>({...a,sharing_group_id:'0',deleted:false,...(a.Tag?{Tag:a.Tag.map(t=>mispTag(t.name))}:{})})),EventReport:[eventReport],Tag:['zidane:context="fictional-company"','zidane:workflow="reviewed-findings"','zidane:triage="retain"',...(campaignTag?['zidane:campaign="'+campaignTag+'"']:[]),...techniqueIds.map(id=>'zidane:attack-technique="'+id+'"'),...profileTags].map(mispTag)}};
+  const eventReport={uuid:await uuid5(eventId,'reviewed-executive-report'),name:'Zidane — retained findings and recommendations',content:paragraphs.join('\n\n'),distribution:'5',sharing_group_id:'0',timestamp:stamp,deleted:false};
+  const payload={Event:{uuid:eventId,info:mispHeading('Project Zidane analytical assessment — '+b.campaign+' (fictional program)'),date:date.toISOString().slice(0,10),timestamp:stamp,distribution:'0',sharing_group_id:'0',published:false,analysis:'1',threat_level_id:'4',disable_correlation:true,attribute_count:String(attributes.length),Attribute:attributes.map(a=>({...a,sharing_group_id:'0',deleted:false,...(a.Tag?{Tag:a.Tag.map(t=>mispTag(t.name))}:{})})),EventReport:[eventReport],Tag:['zidane:context="fictional-company"','zidane:workflow="'+reviewStatus+'"','zidane:triage="retain"',...(campaignTag?['zidane:campaign="'+campaignTag+'"']:[]),...techniqueIds.map(id=>'zidane:attack-technique="'+id+'"'),...profileTags].map(mispTag)}};
   validateMispImport(payload);
   return payload;
 }

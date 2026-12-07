@@ -56,13 +56,13 @@ Select **Generate AI answers**, review the three drafts and their references, an
 
 ### 6. Your report and Finish
 
-Review the evidence, seven case answers, technique mappings, proposed solutions, uncertainty and decision status in **Your report**. Print/save a PDF or download Markdown for reading. Complete every candidate assessment and all seven summary answers before using **Finish** to freeze the initial analysis. Share the analysis JSON with a different analyst for independent review.
+Review the evidence, seven case answers, technique mappings, proposed solutions, uncertainty and decision status in **Your report**. Print/save a PDF or download Markdown for reading. Complete every candidate assessment and all seven summary answers before using **Finish** to freeze the initial analysis. Export the analysis JSON or MISP event directly.
 
 ## Intelligence dashboard: MISP-guided triage
 
 The dashboard deduplicates source reports by canonical URL, collapses repeated passages, groups reports by analyst-assigned campaign and ranks review work. It never overwrites analyst or reviewer records.
 
-- **Retain:** at least one supported, rule-eligible retained finding; independent review is shown separately. **Defer:** unresolved evidence or relevance, incomplete coverage, or conflicting analyses. **Excluded:** complete coverage and independent exclusion of all recorded passages. Nothing is deleted.
+- **Retain:** at least one supported, rule-eligible retained finding; independent review is shown separately. **Defer:** unresolved evidence or relevance, incomplete coverage, or conflicting analyses. **Excluded:** complete coverage and exclusion of all recorded passages. Nothing is deleted.
 - **Rate source** records distinct Admiralty reliability and information-credibility classifications; unknown ratings earn no points. Defaults in the conceptual 100-point review rubric are relevance 30, evidence confidence 20, source reliability 15, information credibility 15, defensive usefulness 10 and capped distinct publisher labels 10.
 - Adjust review priority weights and review capacity in the dashboard. Weights must total 100 and can be restored to defaults. Custom weights persist in the local workspace and full backup. The score ranks the next batch of analyst work, not incident severity, verified corroboration, probability or mitigation spending. These are design choices, not empirically calibrated weights or a MISP scoring standard.
 - **Ask AI for help → Suggest a decision** drafts defensive triage reasoning from selected evidence; an analyst still makes and saves the decision.
@@ -83,7 +83,7 @@ The combined worked example is a separate preliminary demonstration; it does not
 
 Source evidence stays separate from judgments. Frozen cases preserve source passages, profile and rules. Independent runs use the same neutral inputs, not one another's answers. Completing a run freezes its initial decisions. A differently named reviewer appends decisions and reasons without rewriting the initial assessment. Quality measurements require review of every candidate; agreement describes consistency, not correctness.
 
-In **Review findings**, select the completed analysis, inspect source support and relevance, then record the review. Use Quality checks and Compare analyses when applicable.
+**Review findings** is a disabled placeholder labeled Not featured yet. Previously saved reviewer decisions are preserved. Optional independent comparison is available under Export & share.
 
 Use **Export & share** for:
 
@@ -95,13 +95,13 @@ Use **Export & share** for:
 | Combined assessment JSON | Share a saved leadership report and its selected supporting files. |
 | Workspace backup JSON | Preserve the entire local workspace, saved reports and custom weights. Restoring replaces the local workspace after confirmation. |
 | CSV, Markdown, print/save PDF | Read or present results; these are not editable workspace imports. |
-| MISP event JSON | Share independently reviewed retained intelligence with an authorized MISP instance. |
+| MISP event JSON | Share eligible retained intelligence with an authorized MISP instance. |
 
 Compatible case, analysis and report-pack JSON imports merge records without silently overwriting conflicts. Combined imports preserve the report snapshot separately; merging its supporting cases is optional. Case fingerprints detect changed content but do not prove source authenticity or authorship.
 
 ### MISP interoperability
 
-MISP organizes and shares intelligence. The app prepares a native MISP event with typed attributes, source references, Admiralty grading, context tags and EventReport narrative. It has **no live MISP server connection**. Export requires a completed run, review of every finding and at least one reviewed retain. Only reviewed retained intelligence is included.
+MISP organizes and shares intelligence. The app prepares a native MISP event with typed attributes, source references, Admiralty grading, context tags and EventReport narrative. It has **no live MISP server connection**. Export requires a completed run and at least one eligible retained finding. Independent review is not required. Findings without review are labeled analyst-assessed. Only retained intelligence is included.
 
 An optional source-backed domain, IP address, URL, SHA-256, filename or text value may be recorded as an External analysis attribute; format checks do not establish source authenticity. Events are unpublished, organization-only, with undefined severity, non-IDS and correlation-disabled attributes. MISP assigns instance-specific identifiers on import. The receiving MISP instance still needs an actual import check.
 
