@@ -38,6 +38,7 @@ const paths = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name] ?? paths.file}"></path></svg>`;
 const h = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
+const link=(url,label)=>C.validUrl(url)?`<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${h(label)}</a>`:h(label);
 const title = value => String(value ?? '').replace(/(^|\s)\S/g, s => s.toUpperCase());
 const badge = (value, label=value) => `<span class="badge ${['retain','defer','exclude','confirmed','assumption','absent','draft','complete','unassessed','background','partial','design','validation'].includes(value)?value:''}">${h(title(label))}</span>`;
 const btn = (label,action,extra='',kind='',symbol='') => `<button type="button" class="btn ${kind}" data-action="${action}" ${extra}>${symbol&&symbol!=='arrow'?icon(symbol):''}${h(label)}</button>`;
@@ -112,7 +113,7 @@ async function generateCombined(){
   const draft=validateSynthesis(result.draft,payload);
   if(combinedSignature(combinedView())!==signature){combinedAi.status='Selection or saved evidence changed. Generate a new assessment.';return;}
   combinedAi.draft=draft;combinedAi.status='Draft ready. Verify the evidence references before sharing.';
-  const file=await makeCombinedFile(v,draft,repo());await saveCombinedFile(file,{open:false});
+  const file=await makeCombinedFile(v,draft,repo());const saved=await saveCombinedFile(file,{open:false});if(!saved)combinedAi.status='Draft ready, but automatic saving failed. Download the share file or save again.';
  }catch(error){combinedAi.status=error.message||'AI synthesis failed.';notify(combinedAi.status,true);}
  finally{combinedAi.pending=false;if(ui.page==='combined'&&!ui.modal&&!dirty)render();}
 }
@@ -168,7 +169,7 @@ function aboutWorkflowPage(){
 }
 
 function navigate(page,options={}) {
- if(busy||!allowLeave())return;const next=workflowPage(page,options);Object.assign(ui,next.options,{page:next.page,mobileMenu:false,modal:null});dirty=false;location.hash=`/${next.page}`;render();window.scrollTo({top:0});
+ if(busy||!allowLeave())return;cancelDiscovery();const next=workflowPage(page,options);Object.assign(ui,next.options,{page:next.page,mobileMenu:false,modal:null});dirty=false;location.hash=`/${next.page}`;render();window.scrollTo({top:0});
 }
 async function commit(callback,message,after) {
  if(busy)return;busy=true;document.documentElement.setAttribute('aria-busy','true');
@@ -606,7 +607,6 @@ function clientReportView(runId){
  const bundle=C.buildBundle(repo(),runId,true);
  const report=clientReport(bundle),profile=bundle.baseline.profile;
  const display=value=>h(value||'Not entered yet.');
- const link=(url,label)=>C.validUrl(url)?`<a href="${h(url)}" target="_blank" rel="noopener noreferrer">${h(label)}</a>`:h(label);
  const questions=(items)=>items.map(q=>`<div><h3>${h(q.question)}</h3><p>${display(q.answer)}</p></div>`).join('');
  const sources=`<section class="panel report-section"><h2>Source reports</h2>
   ${report.sources.length?report.sources.map(source=>`<div class="report-source">${link(source.url,source.title)}<p>${h(source.publisher)} · ${h(source.date)} · ${h(source.coverage)} coverage</p></div>`).join(''):'<p>No sources recorded.</p>'}
@@ -790,14 +790,20 @@ function aiIntakePanel(){
 
 
 const discoveredEvidence=new WeakMap();
+let activeDiscovery=null;
+function cancelDiscovery(){activeDiscovery?.abort();}
+function discoveryError(error){if(error?.name==='TimeoutError')return 'The request timed out. Try again, or save the link and add evidence later.';if(error?.name==='AbortError')return 'Evidence search canceled. No unsaved findings were added.';return error?.message||'Evidence discovery could not finish. Save the link or try again.';}
 function evidenceDiscoveryPanel(campaign=''){
  return '<section class="panel" data-discovery data-campaign="'+h(campaign)+'"><h3>Find evidence on this website</h3><p>AI reads your linked report and finds relevant evidence automatically. For a homepage, it searches that website for related reports. No manual excerpts needed.</p><div class="button-row">'+btn('Find evidence with AI','find-evidence','','primary','compass')+btn('Search other pages on this site','find-evidence','data-site-search="true"','small','compass')+'</div><p class="small">Only the website you provide is searched. Uses team API credits. Review findings before saving.</p><p class="small" data-discovery-status role="status" aria-live="polite"></p><div data-discovery-results></div></section>';
 }
 
-async function discoveryRequest(path,payload,timeout=50000){
- const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(timeout)});
- const data=await response.json().catch(()=>({error:'The service is unavailable.'}));
- if(!response.ok)throw Error(data.error||'The request failed.');
+async function discoveryRequest(path,payload,timeout=50000,signal=activeDiscovery?.signal){
+ let response;
+ try{response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout)});}
+ catch(error){if(error?.name==='AbortError'||error?.name==='TimeoutError')throw error;throw Error('Cannot reach the evidence service. Check your connection and try again.');}
+ const data=await response.json().catch(()=>null);
+ if(!response.ok){const error=Error(typeof data?.error==='string'&&data.error.trim()?data.error:'The evidence service returned an error ('+response.status+'). Try again or save the link.');error.status=response.status;throw error;}
+ if(!data||typeof data!=='object'||Array.isArray(data))throw Error('The evidence service returned an unreadable response. Try again or save the link.');
  return data;
 }
 function discoveryResults(panel,results){
@@ -811,11 +817,11 @@ async function findEvidence(target){
  let website;
  try{const raw=websiteInput.value.trim();if(!raw)throw Error();const u=new URL(/^[a-z]+:\/\//i.test(raw)?raw:'https://'+raw);if(!C.validUrl(u.href)||u.username||u.password||u.port||!u.hostname.includes('.'))throw Error();u.hash='';website=u.href;websiteInput.value=website;}catch{throw Error('Paste the specific public report or website URL first.');}
  const siteSearch=target.dataset.siteSearch==='true'||(new URL(website).pathname==='/'&&!new URL(website).search);
- if(websiteBusy||filterBusy)throw Error('An AI analysis is already running.');
+ if(websiteBusy||filterBusy||combinedAi.pending||triageAi.pending||assistant.running||assistantState.pending)throw Error('Finish the active AI request before starting another.');
  if([...form.querySelectorAll('[data-case-passage] input,[data-case-passage] textarea')].some(el=>el.value.trim()))throw Error('Save or remove the current manual findings before starting an automatic search.');
  const status=panel.querySelector('[data-discovery-status]'),setStatus=s=>{if(status.isConnected)status.textContent=s;};
  const buttons=[...form.querySelectorAll('button[type="submit"],[data-action="find-evidence"],[data-action="ai-read-url"],[data-action="ai-extract"],[data-action="save-discovered"]')];
- websiteBusy=true;buttons.forEach(b=>b.disabled=true);if(name)name.readOnly=true;const originalLock=websiteInput.readOnly;websiteInput.readOnly=true;
+ const controller=new AbortController();activeDiscovery=controller;websiteBusy=true;buttons.forEach(b=>b.disabled=true);if(name)name.readOnly=true;const originalLock=websiteInput.readOnly;websiteInput.readOnly=true;
  discoveredEvidence.delete(form);panel.querySelector('[data-discovery-results]').replaceChildren();
  let results=[];
  try{
@@ -823,39 +829,47 @@ async function findEvidence(target){
   if(siteSearch){
    setStatus('Searching '+new URL(website).hostname+' only…');
    const response=await discoveryRequest('/api/ai',{task:'discover',campaign,website});
-   if(!form.isConnected)return;
+   if(!form.isConnected||controller.signal.aborted)return;
    const host=value=>new URL(value).hostname.toLowerCase().replace(/^www\./,'');
-   sources=(response.draft?.sources??[]).filter(s=>C.validUrl(s.url)&&host(s.url)===host(website)).slice(0,3);
+   if(!Array.isArray(response.draft?.sources))throw Error('The search returned an unexpected response. Try a direct report link.');
+   sources=response.draft.sources.filter(s=>s&&C.validUrl(s.url)&&host(s.url)===host(website)).slice(0,3);
   }else{
    sources=[{url:website,title:new URL(website).hostname,publisher:new URL(website).hostname}];
   }
   if(!sources.length){setStatus('No relevant pages were found on this website. Try a direct article link from the same site or refine the campaign name.');return;}
   for(let i=0;i<sources.length;i++){
-   if(!form.isConnected)return;
+   if(!form.isConnected||controller.signal.aborted)return;
    const source=sources[i],s={...source,passages:[],note:'Source link found; no evidence verified yet.'};
    results.push(s);
    setStatus('Reading report '+(i+1)+' of '+sources.length+'…');
    try{
     const doc=await discoveryRequest('/api/source',{url:s.url,scope:website,maxSections:siteSearch?2:6},25000);
-    if(!form.isConnected)return;
-    s.url=doc.url||s.url;s.title=doc.title||s.title;s.publisher=doc.publisher||s.publisher;
+    if(!form.isConnected||controller.signal.aborted)return;
+    if(doc.url&&(!C.validUrl(doc.url)||new URL(doc.url).hostname.replace(/^www\./,'').toLowerCase()!==new URL(website).hostname.replace(/^www\./,'').toLowerCase()))throw Error('The website redirected outside the selected site.');
+    if(!Array.isArray(doc.sections)||!doc.sections.length||doc.sections.some(section=>typeof section?.text!=='string'||typeof section.location!=='string'))throw Error('No readable report sections were returned. Try the pasted-text fallback.');
+    s.url=doc.url||s.url;s.title=typeof doc.title==='string'&&doc.title.trim()?doc.title:s.title;s.publisher=typeof doc.publisher==='string'&&doc.publisher.trim()?doc.publisher:s.publisher;
     // Read more of a direct report; keep multi-page searches within the API budget.
-    const sections=(doc.sections??[]).slice(0,siteSearch?2:6);
+    const sections=doc.sections.slice(0,siteSearch?2:6);let checked=0,failed=0,lastError='';
     for(const section of sections){
-     if(!form.isConnected)return;
-     setStatus('Extracting evidence from report '+(i+1)+' of '+sources.length+'…');
-     const result=await discoveryRequest('/api/ai',{task:'extract',report:section.text,location:section.location,campaign});
-     const parsed=parseExtractedPassages(JSON.stringify({passages:result.draft?.passages??[]}),section.text,section.location);
-     for(const p of parsed.passages)if(!s.passages.some(x=>x.quote===p.quote))s.passages.push(p);
+     if(!form.isConnected||controller.signal.aborted)return;
+     setStatus('Extracting evidence from report '+(i+1)+' of '+sources.length+' · section '+(checked+failed+1)+' of '+sections.length+'…');
+     try{
+      const result=await discoveryRequest('/api/ai',{task:'extract',report:section.text,location:section.location,campaign});
+      if(!Array.isArray(result.draft?.passages))throw Error('AI returned an unexpected evidence format.');
+      const parsed=parseExtractedPassages(JSON.stringify({passages:result.draft.passages}),section.text,section.location);
+      for(const p of parsed.passages)if(!s.passages.some(x=>x.quote===p.quote))s.passages.push(p);
+      checked++;
+     }catch(error){if(controller.signal.aborted)return;failed++;lastError=discoveryError(error);if([401,403,429,503].includes(error.status)||error.name==='TimeoutError')break;}
     }
-    s.note=(doc.truncated||doc.sections.length>sections.length?'Partial coverage: analyzed selected website sections. ':'Readable text analyzed; full report coverage is not guaranteed. ')+(s.passages.length?'Verify relevance before retaining.':'No exact quotations were extracted.');
-   }catch(error){s.note='Partial or unavailable analysis: '+(error.message||'Unable to read this report.')+' The source can still be saved for manual review.';}
+    s.note=(doc.truncated||checked<doc.sections.length?'Partial coverage: ':'')+'Read '+checked+' of '+doc.sections.length+' returned section(s). '+(s.passages.length?'Verify relevance before retaining.':'No exact quotations were extracted.')+(failed?' '+failed+' section(s) failed: '+lastError+' You can still save the link and any extracted evidence.':'');
+   }catch(error){if(controller.signal.aborted)return;s.note='Partial or unavailable analysis: '+discoveryError(error)+' The source can still be saved for manual review.';}
   }
-  if(!form.isConnected)return;
-  discoveredEvidence.set(form,{campaign,website,results});discoveryResults(panel,results);dirty=true;updateStorageStatus();
-  setStatus('Found '+results.reduce((n,s)=>n+s.passages.length,0)+' evidence draft(s) from '+results.length+' page(s) on your selected website. Review and save the ones you want.');
- }catch(error){setStatus(error.message||'Evidence discovery failed.');}
- finally{websiteBusy=false;if(form.isConnected){buttons.forEach(b=>b.disabled=false);if(name)name.readOnly=false;websiteInput.readOnly=originalLock;}}
+  if(!form.isConnected||controller.signal.aborted)return;
+  discoveryResults(panel,results);discoveredEvidence.set(form,{campaign,website,results});dirty=true;updateStorageStatus();
+  const count=results.reduce((n,s)=>n+s.passages.length,0);
+  setStatus(count?'Found '+count+' evidence draft(s) from '+results.length+' page(s). Review the quotations and save the ones you want.':'No evidence was extracted. See the source notes below. You can save the source link, retry, or use pasted text.');
+ }catch(error){if(!controller.signal.aborted)setStatus(discoveryError(error));}
+ finally{if(activeDiscovery===controller){activeDiscovery=null;websiteBusy=false;}if(form.isConnected){buttons.forEach(b=>b.disabled=false);if(name)name.readOnly=false;websiteInput.readOnly=originalLock;}}
 }
 async function saveDiscovered(target){
  const panel=target.closest('[data-discovery]'),form=panel.closest('form'),entry=discoveredEvidence.get(form);
@@ -1085,7 +1099,7 @@ function render() {
  if(inline){const details=inline.closest('details');if(details)details.addEventListener('toggle',()=>{if(details.open&&inline.querySelector('[name="inline-attack-category"]').disabled&&!inline.querySelector('[data-action="inline-attack-load"]').disabled)loadInlineAttack(inline);});if(details?.open&&getAttackCatalog(inline.querySelector('[name="inline-attack-domain"]').value))loadInlineAttack(inline);}
  updateStorageStatus();
  if(isAttackView())ensureAttackCatalog();
- const dialog=document.querySelector('#editor-dialog');if(dialog){dialog.showModal();dialog.addEventListener('cancel',event=>{event.preventDefault();if(allowLeave()){ui.modal=null;dirty=false;render();}});}
+ const dialog=document.querySelector('#editor-dialog');if(dialog){dialog.showModal();dialog.addEventListener('cancel',event=>{event.preventDefault();if(allowLeave()){cancelDiscovery();ui.modal=null;dirty=false;render();}});}
 }
 
 function serializeAssessment(form) {
@@ -1214,7 +1228,7 @@ document.addEventListener('click',async event=>{
   else if(action==='backup')backup();
   else if(action==='reset-weights'){saveWeights({...DEFAULT_WEIGHTS});}
   else if(action==='generate-combined'){await generateCombined();}
-  else if(action==='combined-tab'){if(!['build','example','saved'].includes(target.dataset.tab))return;ui.combinedTab=target.dataset.tab;ui.combinedSavedId=null;render();window.scrollTo({top:0});}
+  else if(action==='combined-tab'){if(!['build','example','saved'].includes(target.dataset.tab)||!allowLeave())return;ui.combinedTab=target.dataset.tab;ui.combinedSavedId=null;render();window.scrollTo({top:0});}
   else if(action==='open-combined-saved'){savedCombined(id);ui.combinedTab='saved';ui.combinedSavedId=id;render();window.scrollTo({top:0});}
   else if(action==='save-combined'||action==='save-combined-example'){await saveCombinedFile(await activeCombinedFile());}
   else if(action==='download-saved-combined'){shareCombinedFile(savedCombined(id));}
@@ -1237,7 +1251,7 @@ document.addEventListener('click',async event=>{
     return C.saveAssessment(r,ui.runId,passage,a,actor,current.revision);
    },'Technique mapping removed.');
   }
-  else if(action==='find-evidence'){await findEvidence(target);}
+  else if(action==='find-evidence'){try{await findEvidence(target);}catch(error){const status=target.closest('[data-discovery]')?.querySelector('[data-discovery-status]');if(status)status.textContent=discoveryError(error);else throw error;}}
   else if(action==='save-discovered'){await saveDiscovered(target);}
   else if(action==='ai-read-url'){await analyzeWebsite(target);}
   else if(action==='ai-extract'){if(websiteBusy)throw Error('Wait for website analysis to finish.');await extractIntoCase(target);}
@@ -1254,12 +1268,12 @@ document.addEventListener('click',async event=>{
   else if(action==='open-run'||action==='resume-case'){const run=data('run',id),b=data('baseline',run.baseline_id),next=nextCaseStep(b,run);navigate('analysis',{runId:id,analysisTab:next.tab,assessmentStep:0,candidateId:next.candidate??null});}
   else if(action==='open-exports')navigate('exports',{exportRun:id});
   else if(['new-run','create-case','add-passage','edit-source','edit-candidate','freeze-case'].includes(action)){
-   if(!allowLeave())return;ui.modal={type:({'new-run':'run','create-case':'create-case','add-passage':'add-passage','edit-source':'source','edit-candidate':'candidate','freeze-case':'freeze'})[action],id,caseId:target.dataset.case};dirty=false;render();
+   if(!allowLeave())return;cancelDiscovery();ui.modal={type:({'new-run':'run','create-case':'create-case','add-passage':'add-passage','edit-source':'source','edit-candidate':'candidate','freeze-case':'freeze'})[action],id,caseId:target.dataset.case};dirty=false;render();
   }else if(action==='add-case-passage'){
    const form=target.closest('form[data-form="create-case"],form[data-form="add-passage"]'),index=Number(form.dataset.nextPassage);form.dataset.nextPassage=String(index+1);form.querySelector('#case-passages').insertAdjacentHTML('beforeend',newCasePassage(index));dirty=true;updateStorageStatus();form.querySelector(`[name="passage_title_${index}"]`)?.focus();
   }else if(action==='remove-case-passage'){
    const section=target.closest('[data-case-passage]');if([...section.querySelectorAll('input,textarea')].some(el=>el.value.trim())&&!window.confirm('Remove this passage and its unsaved text?'))return;section.remove();dirty=true;updateStorageStatus();
-  }else if(action==='close-modal'){if(allowLeave()){ui.modal=null;dirty=false;render();}}
+  }else if(action==='close-modal'){if(allowLeave()){cancelDiscovery();ui.modal=null;dirty=false;render();}}
   else if(action==='tab'){if(!allowLeave())return;ui[target.dataset.group]=target.dataset.tab;dirty=false;render();}
   else if(action==='export-case')download(`zidane_${id}_neutral.json`,C.jsonText(C.caseInterchange(data('baseline',id))));
   else if(action==='export-run-file'){
@@ -1340,7 +1354,7 @@ async function importSelected() {
 }
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 document.addEventListener('toggle',event=>{const el=event.target;if(!el.isConnected||!el.matches('details[data-workflow-detail]'))return;ui[el.dataset.workflowDetail]=el.open;if(el.dataset.workflowDetail==='attackBrowseOpen'&&el.open&&isAttackView())ensureAttackCatalog();},true);
-window.addEventListener('hashchange',()=>{const requested=location.hash.slice(2);if(requested===ui.page)return;if(!(requested in pages))return;if(!allowLeave()){history.replaceState(null,'',`#/${ui.page}`);return;}const next=workflowPage(requested);Object.assign(ui,next.options,{page:next.page,modal:null,mobileMenu:false});if(next.page!==requested)history.replaceState(null,'',`#/${next.page}`);dirty=false;render();});
+window.addEventListener('hashchange',()=>{const requested=location.hash.slice(2);if(requested===ui.page)return;if(!(requested in pages))return;if(!allowLeave()){history.replaceState(null,'',`#/${ui.page}`);return;}cancelDiscovery();const next=workflowPage(requested);Object.assign(ui,next.options,{page:next.page,modal:null,mobileMenu:false});if(next.page!==requested)history.replaceState(null,'',`#/${next.page}`);dirty=false;render();});
 
 async function boot(){
  try{
