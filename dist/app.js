@@ -13,6 +13,7 @@ import {clientReport, clientReportMarkdown} from './report.js';
 import {ATTACK_VERSION,ATTACK_DOMAINS,getAttackCatalog,loadAttackCatalog,listTacticTechniques,techniqueById} from './attack-catalog.js';
 import {mappingBatches,parseTechniqueDraft,verifyTechniqueSuggestions,techniqueNote} from './attack-ai.js';
 import {parseConnectionDraft} from './connection-ai.js';
+import {makeSectionInput,parseSectionDraft,sectionAnswerText} from './section-ai.js';
 
 const app = document.querySelector('#app');
 const pages = {intelligence:'Intelligence dashboard',combined:'Combined assessments',about:'About Zidane',overview:'Home',guide:'Project guide',attackLibrary:'ATT&CK library',example:'Worked example',sources:'Source reports',evidence:'Add evidence',cases:'Saved cases',analysis:'Analyze reports',review:'Review findings',configuration:'Profile & rules',validation:'Compare analyses',exports:'Export & share'};
@@ -785,6 +786,56 @@ function clientReportView(runId){
  <div class="report-solution"><h4>${h(f.actionLabel)}</h4><p>${display(f.action)}</p><p><strong>Specific steps:</strong> ${display(f.specifics)}</p></div>
  <p class="small report-confidence">Relevance: ${h(f.relevance||'not assessed')} · Source confidence: ${h(f.evidenceConfidence)} · Zidane relevance confidence: ${h(f.relevanceConfidence)}</p></article>`).join(''):'<section class="panel"><p>Add a source passage under Evidence to start building this section.</p></section>'}</section>`;
 }
+const sectionAiDrafts=new Map();let activeSectionAi=null;
+const sectionAiKey=(record,b,section)=>record.id+'|'+record.revision+'|'+b.fingerprint+'|'+section;
+function sectionDraftHtml(entry){
+ if(!entry?.draft)return '';
+ return '<div class="section-ai-draft"><div class="row between"><strong>AI draft — review before saving</strong><span class="small">'+entry.input.findings.length+' supporting passage(s) available</span></div>'+entry.draft.answers.map(a=>{
+  const q=entry.input.questions.find(q=>q.index===a.index);
+  return '<article class="section-ai-answer"><h4>'+h((a.index+1)+'. '+q.text)+'</h4><p>'+h(a.answer)+'</p><details><summary>Supporting evidence ('+a.evidence_ids.length+')</summary>'+(a.evidence_ids.length?a.evidence_ids.map(id=>{const f=entry.input.findings.find(x=>x.id===id);return '<div class="section-ai-citation"><strong>'+h(f.title)+'</strong><p class="small">'+h(f.source)+' · '+h(f.location||'Location not recorded')+' · '+h(f.evidence_status)+'</p><blockquote>'+h(f.quote)+(f.quote_truncated?'…':'')+'</blockquote></div>';}).join(''):'<p class="small">No specific supporting passage cited. Check this answer carefully.</p>')+'</details>'+(a.profile_ids.length?'<p class="small">Company context: '+h(a.profile_ids.map(id=>{const p=entry.input.profile.find(x=>x.id===id);return p.name+' ('+p.status+')';}).join('; '))+'</p>':'')+'</article>';
+ }).join('')+'<div class="button-row">'+btn('Fill answers for review','apply-section-ai','','primary','arrow')+'</div><p class="small">The draft and evidence references are copied into the editable answers. Save only after checking them.</p></div>';
+}
+function sectionAiPanel(record,b,section){
+ const key=sectionAiKey(record,b,section),entry=sectionAiDrafts.get(key),pending=!!activeSectionAi;
+ const options=[['all','All saved findings ('+b.candidates.length+')'],...Object.values(b.sources).filter(s=>b.candidates.some(c=>c.source_id===s.id)).map(s=>['source:'+s.id,s.title+' — '+b.candidates.filter(c=>c.source_id===s.id).length+' finding(s)']),...b.candidates.map(c=>['finding:'+c.id,c.title])];
+ return '<section class="ai-review-card section-ai-panel" data-section-ai data-run="'+h(record.id)+'" data-fingerprint="'+h(b.fingerprint)+'" data-revision="'+record.revision+'" data-section="'+h(section)+'"><h3>'+h(section==='general'?'Draft case overview with AI':'Analyze Zidane relevance with AI')+'</h3><p>'+h(section==='general'?'Answer the three overview questions from the original reported evidence.':'Draft the three relevance answers using evidence, saved analyst judgments and the frozen company profile.')+'</p>'+(b.candidates.length?select('section-ai-scope','Evidence to use',options,entry?.scope??'all',pending?'disabled':''):'<p class="small">Add evidence before generating a draft.</p>')+'<div class="button-row">'+btn(pending?'Generating draft…':'Generate AI answers','generate-section-ai',pending||!b.candidates.length?'disabled':'','primary','compass')+'</div><p class="small">Uses project OpenAI credits. Only public or approved saved evidence is sent; the draft does not save or verify anything automatically.</p><p class="small" role="status" aria-live="polite" data-section-ai-status>'+h(entry?.status??'')+'</p><div data-section-ai-results>'+sectionDraftHtml(entry)+'</div></section>';
+}
+function refreshSectionAiPanels(){
+ for(const panel of document.querySelectorAll('[data-section-ai]')){
+  try{
+   const record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id),key=sectionAiKey(record,b,panel.dataset.section);
+   if(b.fingerprint!==panel.dataset.fingerprint||String(record.revision)!==panel.dataset.revision)continue;
+   const entry=sectionAiDrafts.get(key),button=panel.querySelector('[data-action="generate-section-ai"]'),scope=panel.querySelector('[name="section-ai-scope"]');
+   button.disabled=!!activeSectionAi||!b.candidates.length;button.textContent=activeSectionAi?'Generating draft…':'Generate AI answers';if(scope)scope.disabled=!!activeSectionAi;
+   panel.querySelector('[data-section-ai-status]').textContent=entry?.status??'';
+   panel.querySelector('[data-section-ai-results]').innerHTML=sectionDraftHtml(entry);
+  }catch{}
+ }
+}
+async function generateSectionAi(target){
+ const panel=target.closest('[data-section-ai]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id);
+ if(record.data.status!=='draft'||b.fingerprint!==panel.dataset.fingerprint||String(record.revision)!==panel.dataset.revision)throw Error('The case changed. Reopen this section.');
+ if(activeSectionAi||activeDiscovery||websiteBusy||filterBusy||combinedAi.pending||triageAi.pending||assistant.running||assistantState.pending)throw Error('Finish the current AI request first.');
+ const scope=panel.querySelector('[name="section-ai-scope"]')?.value??'all',section=panel.dataset.section;
+ const key=sectionAiKey(record,b,section);let input;
+ try{input=makeSectionInput(b,record.data,section,scope);}catch(error){sectionAiDrafts.set(key,{scope,status:error.message,draft:null});refreshSectionAiPanels();return;}
+ const entry={scope,input,draft:null,status:'Drafting answers from the selected evidence…'};
+ sectionAiDrafts.set(key,entry);activeSectionAi=entry;filterBusy=true;refreshSectionAiPanels();
+ try{
+  const result=await discoveryRequest('/api/ai',{task:'section',input},55000);
+  entry.draft=parseSectionDraft(result.draft,input);
+  entry.status='Draft ready. Review the answers and their supporting evidence.'+(input.scope.selected!==input.scope.total||input.scope.excluded_or_empty||input.findings.some(f=>f.quote_truncated)?' Coverage is limited to the selected usable excerpts.':'');
+ }catch(error){entry.status=error?.name==='TimeoutError'?'The analysis timed out. Try again.':(error?.message||'Draft generation failed. Try again.');}
+ finally{activeSectionAi=null;filterBusy=false;refreshSectionAiPanels();}
+}
+function applySectionAi(target){
+ const panel=target.closest('[data-section-ai]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id),entry=sectionAiDrafts.get(sectionAiKey(record,b,panel.dataset.section)),form=panel.closest('form[data-form="summary"]');
+ if(record.data.status!=='draft'||b.fingerprint!==panel.dataset.fingerprint||String(record.revision)!==panel.dataset.revision||!entry?.draft||!form)throw Error('The case changed. Generate fresh answers.');
+ if(panel.querySelector('[name="section-ai-scope"]')?.value!==entry.scope)throw Error('The selected evidence changed. Generate fresh answers.');
+ if(entry.draft.answers.some(a=>form.querySelector('[name="q'+a.index+'"]')?.value.trim())&&!window.confirm('Replace the three current answers with this AI draft? You can review and edit them before saving.'))return;
+ for(const a of entry.draft.answers){const field=form.querySelector('[name="q'+a.index+'"]');if(field)field.value=sectionAnswerText(a,entry.input);}
+ dirty=true;updateStorageStatus();notify('AI answers filled for review. Save this section after checking them.');
+}
 function fillSummaryFromFindings(form){
  const run=data('run',form.querySelector('[name="run_id"]').value),b=data('baseline',run.baseline_id);
  const findings=b.candidates.map(c=>({c,a:run.assessments[c.id]})).filter(({a})=>a&&a.evidence_status==='supports'&&!a.evaluation?.awaiting_decision&&['retain','defer'].includes(a.evaluation?.decision));
@@ -843,7 +894,7 @@ function analysisPage() {
   const title=isGeneral?'Case overview':'Relevance to Zidane';
   const description=isGeneral?'Explain the reported incident, who was targeted, and what the attackers did. Focus on the source report—not Zidane.':'Focus on three things: what part of Zidane could be affected, what action to take, and what still needs to be checked.';
   const next=isGeneral?'Next, open ATT&CK techniques to describe the attacker methods, then explain the Zidane connection.':'Your answers will appear together in Your report.';
-  out+=`<section class="panel"><div class="assessment-intro"><h2>${title}</h2><p>${description} Use your saved evidence and say when information is unknown.</p></div><form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<fieldset ${done?'disabled':''}>${!done?`<div class="summary-assist"><p>Reuse evidence you already assessed instead of typing it again. Only empty answers will be filled.</p>${btn('Use saved findings','use-findings','','small')}</div>`:''}${fields.filter(i=>i<b.ruleset.questions.length).map(i=>summaryAnswerField(b.ruleset.questions[i],i,run.summary[String(i)]??'',b.ruleset.questions_confirmed)).join('')}</fieldset>${done?'<p class="lock-note">Initial answers are frozen. Reviewer changes do not rewrite this summary.</p>':formFooter(isGeneral?'Save & continue to ATT&CK':'Save & view your report',next)}</form></section>${guidedAssistantPanel(b,run,isGeneral?'general':'zidane')}`;
+  out+=`<section class="panel"><div class="assessment-intro"><h2>${title}</h2><p>${description} Use your saved evidence and say when information is unknown.</p></div><form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<fieldset ${done?'disabled':''}>${!done?sectionAiPanel(r,b,isGeneral?'general':'zidane'):''}${!done?`<div class="summary-assist"><p>Reuse evidence you already assessed instead of typing it again. Only empty answers will be filled.</p>${btn('Use saved findings','use-findings','','small')}</div>`:''}${fields.filter(i=>i<b.ruleset.questions.length).map(i=>summaryAnswerField(b.ruleset.questions[i],i,run.summary[String(i)]??'',b.ruleset.questions_confirmed)).join('')}</fieldset>${done?'<p class="lock-note">Initial answers are frozen. Reviewer changes do not rewrite this summary.</p>':formFooter(isGeneral?'Save & continue to ATT&CK':'Save & view your report',next)}</form></section>${guidedAssistantPanel(b,run,isGeneral?'general':'zidane')}`;
  }else if(ui.analysisTab==='attack'){
   const mappings=b.candidates.flatMap(c=>(run.assessments[c.id]?.attack_ids??[]).map(id=>({id,c})));
   const techniqueName=Object.fromEntries((getAttackCatalog(ui.attackDomain)?.techniques??[]).map(t=>[t.id,t.name]));
@@ -1271,6 +1322,7 @@ function render() {
  setupAssessmentSteps();
  refreshAttackAiPanels();
  refreshConnectionPanels();
+ refreshSectionAiPanels();
  const inline=app.querySelector('[data-inline-attack]');
  if(inline){const details=inline.closest('details');if(details)details.addEventListener('toggle',()=>{if(details.open&&inline.querySelector('[name="inline-attack-category"]').disabled&&!inline.querySelector('[data-action="inline-attack-load"]').disabled)loadInlineAttack(inline);});if(details?.open&&getAttackCatalog(inline.querySelector('[name="inline-attack-domain"]').value))loadInlineAttack(inline);}
  updateStorageStatus();
@@ -1434,6 +1486,8 @@ document.addEventListener('click',async event=>{
   else if(action==='ai-filter'){await generateAssessmentDraft(target);}
   else if(action==='ai-apply'){applyFilterDraft(target);}
   else if(action==='select-evidence-finding'){const run=ui.runId&&data('run',ui.runId),b=run&&data('baseline',run.baseline_id);if(!b?.candidates.some(c=>c.id===id)||ui.candidateId===id||!allowLeave())return;ui.candidateId=id;ui.assessmentStep=0;ui.evidenceLibraryOpen=false;dirty=false;render();document.querySelector('.evidence-selection')?.scrollIntoView({block:'start',behavior:'smooth'});}
+  else if(action==='generate-section-ai'){await generateSectionAi(target);}
+  else if(action==='apply-section-ai'){applySectionAi(target);}
   else if(action==='generate-connection-ai'){await generateConnectionAi(target);}
   else if(action==='apply-connection-ai'){applyConnectionAi(target);}
   else if(action==='find-ai-techniques'){await generateAttackAi(target);}
