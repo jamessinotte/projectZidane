@@ -37,9 +37,11 @@ test('browser workflow handles unsupported AI and a pending request across passa
   const caseSelect=create.querySelector('[name=baseline_id]');
   caseSelect.value=[...caseSelect.options].find(o=>o.textContent.includes('Sandworm')).value;
   create.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  await waitFor(()=>document.querySelector('[data-tab=assessment]'));
+  document.querySelector('[data-tab=assessment]').click();
   const panel=await waitFor(()=>document.querySelector('.assistant-panel'));
-  assert.match(panel.textContent,/Ask AI about the evidence/);
-  assert.match(panel.textContent,/Runs on your device/);
+  assert.match(panel.textContent,/Ask a follow-up question/);
+  assert.match(panel.textContent,/browser-only processing/);
   assert.match(document.querySelector('.observation-block').textContent,/not a claim.*Zidane/i);
   assert.match(document.querySelector('.term-guide').textContent,/Hypervisor.*virtual computers/is);
   assert.match(document.querySelector('.passage-example').textContent,/Does Zidane have a hypervisor/i);
@@ -49,11 +51,12 @@ test('browser workflow handles unsupported AI and a pending request across passa
   assert.equal(document.querySelector('[name=evidence_status]').value,'unchecked');
   const form=panel.querySelector('form[data-form="assistant"]');
   form.querySelector('[name="assistant-question"]').value='What remains unknown?';
+  form.querySelector('[name="assistant-model"]').selectedIndex=1;
   form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
   await waitFor(()=>document.querySelector('.toast.error'));
   assert.match(document.querySelector('.toast.error').textContent,/WebGPU/);
   assert.match(document.querySelector('#assistant-status').textContent,/could not be completed/);
-  assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages started/);
+  assert.match(document.querySelector('.progress-area').textContent,/0\/2 passage decisions/);
 
   // Simulate a request in flight while the analyst moves to a different passage.
   const originalAsk=LocalAssistant.prototype.ask;
@@ -76,15 +79,17 @@ test('browser workflow handles unsupported AI and a pending request across passa
     switched.dispatchEvent(new window.Event('change',{bubbles:true}));
     assert.match(document.querySelector('#assistant-output').textContent,/selected passage/);
     assert.equal(document.querySelector('#assistant-result').hidden,false);
-    assert.match(document.querySelector('.progress-area').textContent,/0 \/ 2 passages started/);
+    assert.match(document.querySelector('.progress-area').textContent,/0\/2 passage decisions/);
 
     // Fields inside collapsed sections remain part of the saved assessment.
     const assessment=document.querySelector('form[data-form=assessment]');
     assessment.querySelector('[name=defensive_requirement]').value='Review remote access monitoring.';
     assessment.querySelector('[name=notes]').value='Keep the source limitations visible.';
     assessment.querySelector('[name=profile_asset_ids]').checked=true;
+    assessment.querySelector('[name=analyst_decision]').value='defer';
+    assessment.querySelector('[name=decision_reason]').value='The project connection is not established.';
     assessment.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
-    await waitFor(()=>document.querySelector('.progress-area').textContent.includes('1 / 2'));
+    await waitFor(()=>document.querySelector('.progress-area').textContent.includes('1/2 passage decisions'));
     assert.equal(document.querySelector('[name=defensive_requirement]').value,'Review remote access monitoring.');
     assert.equal(document.querySelector('[name=notes]').value,'Keep the source limitations visible.');
     assert.equal(document.querySelector('[name=profile_asset_ids]').checked,true);
