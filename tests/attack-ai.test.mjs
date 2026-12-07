@@ -64,7 +64,13 @@ test('Browser: AI techniques require approval, survive saving, and case-wide sug
  globalThis.fetch=async(path,opts={})=>{
   if(String(path).endsWith('/seed.json'))return response(seed);
   if(path==='/api/ai'){
-   const data=JSON.parse(opts.body);assert.equal(data.task,'techniques');requests++;
+   const data=JSON.parse(opts.body);
+   if(data.task==='section'){
+    assert.equal(data.input.section,'attack');assert.deepEqual(data.input.questions.map(q=>q.index),[3]);
+    assert.equal(data.input.profile.length,0);assert.ok(data.input.findings.every(p=>p.recorded_techniques?.some(t=>t.id==='T1078')));
+    return response({draft:{answers:[{index:3,answer:'The reports describe use of valid credentials. No additional method is established.',evidence_ids:data.input.findings.map(p=>p.id),profile_ids:[]}]},model:'qa-fixture'});
+   }
+   assert.equal(data.task,'techniques');requests++;
    if(requests===1)return response({error:'QA quota limit'},429);
    return response({draft:{suggestions:data.passages.map(p=>({...suggestion,passage_id:p.id,evidence_quote:'valid credentials'})),rejected:0},model:'qa-fixture'});
   }
@@ -91,11 +97,27 @@ test('Browser: AI techniques require approval, survive saving, and case-wide sug
   form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
   await waitFor(()=>document.querySelector('.toast')?.textContent.includes('Assessment saved'),'mapping saved');
   let saved=await current();assert.deepEqual(saved.assessments[cid].attack_ids,['T1078']);assert.match(saved.assessments[cid].notes,/source words/);assert.equal(saved.assessments[cid].analyst_decision,'defer');
-  click('[data-tab=attack]');click('[data-action=find-ai-techniques]');
-  await waitFor(()=>document.querySelectorAll('[data-action=accept-ai-technique]').length===2&&!document.querySelector('[data-action=find-ai-techniques]').disabled,'case-wide scan');
+  click('[data-tab=attack]');
+  assert.equal(document.querySelectorAll('.recorded-technique').length,1);
+  assert.equal(document.querySelector('.attack-manual').open,false);
+  assert.equal(document.querySelectorAll('[name=q3]').length,1);
+  const q=document.querySelector('[name=q3]');q.value='My unsaved methods note';q.dispatchEvent(new w.Event('input',{bubbles:true}));
+  click('[data-action=find-ai-techniques]');
+  await waitFor(()=>document.querySelectorAll('[data-action=accept-ai-technique]').length===1&&!document.querySelector('[data-action=find-ai-techniques]').disabled,'case-wide scan without duplicate saved suggestions');
   const second=made.data.candidates.find(c=>c.id!==cid).id;click('[data-action=accept-ai-technique][data-candidate="'+second+'"]');
   await waitFor(()=>document.querySelector('.toast')?.textContent.includes('AI-suggested technique added'),'second mapping saved');
   saved=await current();assert.deepEqual(saved.assessments[second].attack_ids,['T1078']);assert.equal(saved.assessments[second].analyst_decision,'');assert.equal(saved.assessments[cid].analyst_decision,'defer');
+  assert.equal(document.querySelectorAll('.recorded-technique').length,1);
+  assert.equal(document.querySelectorAll('.recorded-technique-source').length,2);
+  assert.equal(document.querySelectorAll('[data-action=accept-ai-technique]').length,0);
+  assert.equal(document.querySelector('[name=q3]').value,'My unsaved methods note');
+  click('[data-action=draft-attack-summary]');
+  await waitFor(()=>document.querySelector('[name=q3]').value.includes('The reports describe use of valid credentials.'),'methods summary draft');
+  assert.match(document.querySelector('[name=q3]').value,/Source evidence:/);
+  assert.equal((await current()).summary?.['3']??'','');
+  document.querySelector('form[data-form=summary]').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  await waitFor(()=>document.querySelector('.toast')?.textContent.includes('Case answers saved'),'methods summary saved');
+  assert.match((await current()).summary['3'],/The reports describe use of valid credentials/);
   click('[data-tab=report]');assert.match(document.querySelector('#main').textContent,/T1078/);
   assert.doesNotMatch(document.querySelector('#main').textContent,/Unable to display this view/);
  }finally{dom.window.close();}
