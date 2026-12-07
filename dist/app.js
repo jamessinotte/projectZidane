@@ -11,6 +11,7 @@ import {extractMessages,parseExtractedPassages,triageMessages,parseTriageDraft} 
 import {VOLT_EXAMPLE} from './volt-example.js';
 import {clientReport, clientReportMarkdown} from './report.js';
 import {ATTACK_VERSION,ATTACK_DOMAINS,getAttackCatalog,loadAttackCatalog,listTacticTechniques,techniqueById} from './attack-catalog.js';
+import {mappingBatches,parseTechniqueDraft,verifyTechniqueSuggestions,techniqueNote} from './attack-ai.js';
 
 const app = document.querySelector('#app');
 const pages = {intelligence:'Intelligence dashboard',combined:'Combined assessments',about:'About Zidane',overview:'Home',guide:'Project guide',attackLibrary:'ATT&CK library',example:'Worked example',sources:'Source reports',evidence:'Add evidence',cases:'Saved cases',analysis:'Analyze reports',review:'Review findings',configuration:'Profile & rules',validation:'Compare analyses',exports:'Export & share'};
@@ -391,12 +392,13 @@ function assessmentForm(record,b,c) {
  return `<form data-form="assessment">${hidden('run_id',record.id)}${hidden('revision',record.revision)}${hidden('candidate_id',c.id)}
  <div class="assessment-intro"><h2>Assess this passage</h2><p>First check the reported incident. Then explain whether a similar behavior could matter to Zidane. An unknown is a valid answer.</p></div>${scenarioGuide(b.profile)}
  <section class="form-section"><div class="form-section-title"><h3>Check the source and its summary</h3></div><div data-evidence-comparison-slot></div>${select('evidence_status','3. Does the original source passage support this summary?',evidenceChoices,a.evidence_status,'','Compare the observation (summary) with the original source passage above. Choose Yes only if the source supports the full summary.')}${field('evidence_reason','Explain your answer',a.evidence_reason,{rows:3,placeholder:'Which part of the original quotation supports the summary? Is anything missing or overstated?',help:'Explain what the original words do or do not support. Keep possible Zidane implications for the next step.'})}${field('required_access','What access was needed in the reported incident?',a.required_access,{rows:3,placeholder:'For example, access to a particular account, device or management system.',help:'Access means what the actor needed to reach or use the reported system. If the initial entry point is unknown, say so.'})}
+ ${attackAiPanel(record,b,c.id)}
  <details class="assessment-extra misp-guide" ${a.misp_type||a.misp_value?'open':''}><summary>MISP attribute <span>Optional</span></summary><div class="details-content"><p class="help">In MISP, an event groups related intelligence; an attribute records one typed value, such as a domain, IP address or file hash. If this source provides a relevant value, record it here and verify it against the report. The report link itself is not an indicator.</p><div class="form-grid">${select('misp_type','Attribute type',[['','No attribute'],['domain','Domain'],['ip-src','Source IP'],['ip-dst','Destination IP'],['url','URL'],['sha256','SHA-256 file hash'],['filename','Filename'],['text','Other text']],a.misp_type)}${field('misp_value','Attribute value',a.misp_value,{placeholder:'Copy the exact value from the source',help:'Optional. Enter a type and value together. A format check does not verify the source.'})}</div><p class="help">A reviewed, retained value is exported under “External analysis” and is not marked for detection. The download is prepared locally; this app is not connected to a MISP server. <a href="https://www.circl.lu/doc/misp/categories-and-types/" target="_blank" rel="noopener noreferrer">MISP categories and types</a></p></div></details></section>
  <section class="form-section"><div class="form-section-title"><h3>Could it matter to Zidane?</h3></div><p class="section-guidance">Compare the behavior with Zidane’s suppliers, design, transport, operations, or power mission. If the specific connection is not known, choose Unknown.</p><details class="connection-example"><summary>How do I find a connection?</summary><p>Example: a report describes stolen accounts. Zidane's scenario describes supplier and maintenance dependencies. If a supplier uses an account for support, misuse could matter; whether that account exists is unknown. Ask who has access and what they can reach.</p><p>This is a possible connection, not proof that Zidane uses those accounts or was attacked.</p></details><div class="form-grid">${select('connection_status','Connection to Zidane',connectionChoices,a.connection_status,'','Unknown: not enough company information. Established: documented at Zidane. Analogous: a comparable documented path. None: the profile supports no relevant connection.')}${select('relevance','Relevance to Zidane',relevanceChoices,a.relevance,'','Directly relevant: clear connection to Zidane. Strongly comparable: similar technology or dependencies. General lesson: useful behavior without a confirmed Zidane connection. Background: little practical relevance. Relevance and confidence are separate.')}</div>${field('connection_reason','Why might this apply, or why not?',a.connection_reason,{rows:3,help:'Explain which known Zidane detail supports the connection, or what information is missing. A threat to another organization is not proof of a threat to Zidane.'})}${field('zidane_pathway','How could a similar path exist at Zidane?',a.zidane_pathway,{rows:3,placeholder:'Describe the possible route from access to a Zidane system or function.',help:'A pathway is the sequence of access or trust relationships that could connect the reported behavior to Zidane. Label any unconfirmed steps as assumptions.'})}<div class="form-grid">${field('targetable_function','What function could be affected?',a.targetable_function,{rows:2,help:'A function is something the company does or relies on, such as maintenance or communications. These examples are not confirmed Zidane systems.'})}${field('consequence','What could happen?',a.consequence,{rows:2,help:'Describe a plausible effect if the pathway exists. Do not present a possible effect as an observed incident.'})}</div>${field('next_step','Proposed solution: what should Zidane do?',a.next_step,{rows:3,placeholder:'For example: review supplier and maintenance accounts.',help:'Give one practical action or question that follows from the evidence. If the system is unknown, start by finding out whether it exists.'})}${field('solution_specifics','Specific steps · optional',a.solution_specifics,{rows:3,placeholder:'For example: ask the maintenance team to list supplier accounts, the systems each can access, and whether the access is still needed.',help:'Add who should do it, what to check, and how to confirm the result. Do not assume a system or role exists.'})}
  <details class="assessment-extra" ${a.profile_asset_ids.length?'open':''}><summary>Supporting company details <span>Choose the relevant scenario entries</span></summary><div class="details-content"><p class="help">Confirmed means described by the case’s project evidence; an assumption is not verified. ${b.ruleset.allow_instructive_retention?'For a general lesson, an assumption can be used if you explain it and the remaining unknowns. Higher tiers require a documented connection.':'This older case requires confirmed supporting details for retention.'}</p><fieldset class="checks" aria-label="Supporting profile entries">${assets.map(p=>`<label class="check"><input type="checkbox" name="profile_asset_ids" value="${h(p.id)}" ${a.profile_asset_ids.includes(p.id)?'checked':''}><span>${h(p.name)}${badge(p.status)}</span></label>`).join('')}</fieldset></div></details>
  <details class="assessment-extra" ${a.defensive_requirement||a.intelligence_requirement?'open':''}><summary>Action or intelligence requirement <span>${b.ruleset.require_translation_fields?'Needed to retain a finding':'Optional'}</span></summary><div class="details-content"><p class="help">A defensive requirement is a protection or monitoring capability to evaluate. An intelligence requirement is information the client should obtain to make a better decision.</p>${field('defensive_requirement','Defensive requirement',a.defensive_requirement,{rows:2,placeholder:'For example: review monitoring of a confirmed access path.'})}${field('intelligence_requirement','Intelligence requirement',a.intelligence_requirement,{rows:2,placeholder:'For example: determine whether the relevant access path exists.'})}</div></details></section>
  <section class="form-section"><div class="form-section-title"><h3>How certain are you?</h3></div><p class="section-guidance">You can be confident about what the report says but less confident that it applies to Zidane.</p><div class="form-grid"><div>${select('evidence_level','Confidence in the source',C.CONFIDENCE,a.evidence_confidence.level,'','How well do the passage and its context support the observation?')}${field('evidence_confidence_reason','Why this confidence?',a.evidence_confidence.reason,{rows:3,placeholder:'Explain the strength or limits of the source evidence.'})}</div><div>${select('relevance_level','Confidence in Zidane relevance',C.CONFIDENCE,a.relevance_confidence.level,'','How well do confirmed company details support the proposed connection?')}${field('relevance_confidence_reason','Why this confidence?',a.relevance_confidence.reason,{rows:3,placeholder:'Explain what is confirmed or missing about Zidane.'})}</div></div>${field('assumptions','Assumptions',a.assumptions,{rows:2,placeholder:'For example: a remote support system may exist, but is unconfirmed.',help:'An assumption is something you are considering without project evidence confirming it.'})}${field('unknowns','What is still unknown?',a.unknowns,{rows:2,placeholder:'For example: does Zidane use this kind of access?',help:'List unanswered questions that would affect the decision.'})}${check('essential_unknowns','An essential source or company detail is still unknown',a.essential_unknowns)}<p class="help check-help">Leave this checked when a missing fact is necessary to establish the finding.</p></section>
- <details class="assessment-extra" ${example||a.attack_ids.length?'open':''}><summary>Enter attack methods (MITRE ATT&CK) <span>Optional</span></summary><div class="details-content"><p class="help">ATT&CK describes adversary behavior. Check a technique against the passage before recording it. ${example?`For this excerpt, the advisory uses <a href="${h(example.techniqueUrl)}" target="_blank" rel="noopener noreferrer">${h(example.technique)} — ${h(example.techniqueName)}</a>.`:'<a href="https://attack.mitre.org/techniques/enterprise/" target="_blank" rel="noopener noreferrer">Browse ATT&CK techniques</a>.'}</p>${field('tags','Custom categories or tags',a.tags.join(', '),{placeholder:'Comma separated'})}${inlineAttackPicker(a)}${field('notes','Analyst notes',a.notes,{rows:3})}</div></details><div class="decision-guide"><strong>How to decide</strong><p><b>Retain:</b> ${b.ruleset.allow_instructive_retention?'keep a supported finding or a clearly labelled general lesson':'keep a supported finding with a confirmed connection under this older case’s rules'}. <b>Defer:</b> a necessary source detail or stronger Zidane connection is unresolved. <b>Exclude:</b> the source does not support it or it is background with no useful connection.</p></div>${b.ruleset.analyst_decides?`<section class="analyst-choice"><h3>Your decision</h3><p class="help">Choose the outcome and explain it. The rule suggestion remains visible after saving. A general lesson can be retained while its unconfirmed pathway is labelled.</p>${select('analyst_decision','Decision',[['','Choose a decision'],['retain','Retain'],['defer','Defer'],['exclude','Exclude']],a.analyst_decision)}${field('decision_reason','Why did you choose it?',a.decision_reason,{rows:3,placeholder:'Explain the evidence, relevance and any limitations.'})}</section>`:''}${formFooter('Save assessment',b.ruleset.analyst_decides?'Your decision and the rule suggestion are saved separately.':'The filter will explain its decision and any missing details.')}</form>`;
+ <details class="assessment-extra" ${example||a.attack_ids.length?'open':''}><summary>Choose ATT&CK techniques manually <span>Optional</span></summary><div class="details-content"><p class="help">ATT&CK describes adversary behavior. Check a technique against the passage before recording it. ${example?`For this excerpt, the advisory uses <a href="${h(example.techniqueUrl)}" target="_blank" rel="noopener noreferrer">${h(example.technique)} — ${h(example.techniqueName)}</a>.`:'<a href="https://attack.mitre.org/techniques/enterprise/" target="_blank" rel="noopener noreferrer">Browse ATT&CK techniques</a>.'}</p>${field('tags','Custom categories or tags',a.tags.join(', '),{placeholder:'Comma separated'})}${inlineAttackPicker(a)}${field('notes','Analyst notes',a.notes,{rows:3})}</div></details><div class="decision-guide"><strong>How to decide</strong><p><b>Retain:</b> ${b.ruleset.allow_instructive_retention?'keep a supported finding or a clearly labelled general lesson':'keep a supported finding with a confirmed connection under this older case’s rules'}. <b>Defer:</b> a necessary source detail or stronger Zidane connection is unresolved. <b>Exclude:</b> the source does not support it or it is background with no useful connection.</p></div>${b.ruleset.analyst_decides?`<section class="analyst-choice"><h3>Your decision</h3><p class="help">Choose the outcome and explain it. The rule suggestion remains visible after saving. A general lesson can be retained while its unconfirmed pathway is labelled.</p>${select('analyst_decision','Decision',[['','Choose a decision'],['retain','Retain'],['defer','Defer'],['exclude','Exclude']],a.analyst_decision)}${field('decision_reason','Why did you choose it?',a.decision_reason,{rows:3,placeholder:'Explain the evidence, relevance and any limitations.'})}</section>`:''}${formFooter('Save assessment',b.ruleset.analyst_decides?'Your decision and the rule suggestion are saved separately.':'The filter will explain its decision and any missing details.')}</form>`;
 }
 function assistantPanel(b,c,run) {
  const result=assistantState.result;
@@ -466,6 +468,100 @@ function attackChoices(form){
  if(link){link.hidden=!technique;link.href=technique?.url||'https://attack.mitre.org/';}
  if(count)count.textContent=`${techniques.length} matching techniques · ${catalog.techniques.length} available in ${ATTACK_DOMAINS.find(d=>d.id===ui.attackDomain)?.label.split(' — ')[0]??'this domain'}`;
 }
+// AI mappings are session drafts until the analyst explicitly accepts one.
+const attackAiDrafts=new Map(),attackAiScans=new Map();
+let activeAttackScan=null;
+const attackScanKey=(record,b)=>record.id+'|'+b.fingerprint;
+const attackDraftKey=(record,b,cid)=>attackScanKey(record,b)+'|'+cid;
+const attackDomainName=id=>({'enterprise-attack':'Enterprise','ics-attack':'Industrial control systems','mobile-attack':'Mobile'}[id]??id);
+function attackAiRows(record,b,candidateId,form=null){
+ const candidates=candidateId?b.candidates.filter(c=>c.id===candidateId):b.candidates;
+ return candidates.map(c=>{
+  const entry=attackAiDrafts.get(attackDraftKey(record,b,c.id));if(!entry)return '';
+  const existing=form&&form.querySelector('[name="candidate_id"]')?.value===c.id?splitList(form.querySelector('[name="attack_ids"]')?.value):record.data.assessments[c.id]?.attack_ids??[];
+  const heading=candidateId?'':'<h4>'+h(c.title)+'</h4>';
+  const rows=entry.items.map(t=>'<article class="ai-technique-suggestion"><div class="ai-technique-head"><div><strong>'+h(t.id+' · '+t.name)+'</strong><p class="small">'+h(attackDomainName(t.domain))+' · ID checked in MITRE v'+h(t.version)+'</p></div>'+btn(existing.includes(t.id)?'Added':'Add technique','accept-ai-technique','data-id="'+h(t.id)+'" data-candidate="'+h(c.id)+'" data-domain="'+h(t.domain)+'" '+(existing.includes(t.id)?'disabled':''),'small primary','plus')+'</div><div class="ai-technique-evidence"><span class="evidence-label">Supporting words from this passage</span><blockquote>'+h(t.evidence_quote)+'</blockquote></div><p><strong>Why this may fit:</strong> '+h(t.reason)+'</p><details><summary>Official MITRE definition</summary><p>'+h(t.definition||'Read the official technique for its definition.')+'</p><a href="'+h(t.url)+'" target="_blank" rel="noopener noreferrer">Read '+h(t.id)+' on MITRE ↗</a></details></article>').join('');
+  return '<div class="ai-technique-group">'+heading+(rows||'<p class="small">No catalog-validated suggestions for this passage. That does not prove no technique occurred.</p>')+(entry.unavailable?'<p class="small">The catalog was unavailable for '+entry.unavailable+' proposed mapping(s). Retry or choose a technique manually.</p>':'')+'</div>';
+ }).join('');
+}
+function attackAiPanel(record,b,candidateId=null){
+ if(!b.candidates.length)return '';
+ const scan=attackAiScans.get(attackScanKey(record,b)),pending=!!activeAttackScan;
+ const fixed=candidateId?' data-candidate="'+h(candidateId)+'"':'';
+ return '<section class="ai-review-card ai-technique-panel" data-attack-ai data-run="'+h(record.id)+'" data-fingerprint="'+h(b.fingerprint)+'"'+fixed+'><h3>Find ATT&CK techniques with AI</h3><p>Identify techniques from the original source words. Review the evidence and add only mappings you agree with.</p>'+
+ (candidateId?'':select('ai-attack-scope','Which evidence should AI check?',[['all','All saved passages ('+b.candidates.length+')'],...b.candidates.map(c=>[c.id,c.title])],'all'))+
+ '<div class="button-row">'+btn(pending?'Checking evidence…':'Find techniques with AI','find-ai-techniques',pending?'disabled':'','primary','compass')+'</div><p class="small">Uses OpenAI project credits and the selected public or approved source text. IDs are checked against MITRE’s official catalog; suggestions are not confirmed findings.</p><p class="small" data-attack-ai-status role="status" aria-live="polite">'+h(scan?.status??'')+'</p><div data-attack-ai-results>'+attackAiRows(record,b,candidateId)+'</div></section>';
+}
+function refreshAttackAiPanels(){
+ for(const panel of document.querySelectorAll('[data-attack-ai]')){
+  try{
+   const record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id);
+   if(b.fingerprint!==panel.dataset.fingerprint||record.data.status!=='draft')continue;
+   const scan=attackAiScans.get(attackScanKey(record,b)),button=panel.querySelector('[data-action="find-ai-techniques"]');
+   button.disabled=!!activeAttackScan;button.textContent=activeAttackScan?'Checking evidence…':'Find techniques with AI';
+   panel.querySelector('[data-attack-ai-status]').textContent=scan?.status??'';
+   panel.querySelector('[data-attack-ai-results]').innerHTML=attackAiRows(record,b,panel.dataset.candidate||null,panel.closest('form[data-form="assessment"]'));
+  }catch{}
+ }
+}
+async function generateAttackAi(target){
+ const panel=target.closest('[data-attack-ai]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id);
+ if(record.data.status!=='draft'||b.fingerprint!==panel.dataset.fingerprint)throw Error('Choose the current draft case before finding techniques.');
+ if(activeAttackScan||websiteBusy||filterBusy||combinedAi.pending||triageAi.pending||assistant.running||assistantState.pending)throw Error('Finish the current AI request first.');
+ const scope=panel.dataset.candidate||panel.querySelector('[name="ai-attack-scope"]')?.value||'all';
+ const candidates=scope==='all'?b.candidates:b.candidates.filter(c=>c.id===scope);
+ const {batches,skipped}=mappingBatches(candidates);
+ if(!batches.length)throw Error('No selected passage contains enough original source text. Add or shorten the evidence first.');
+ const total=batches.reduce((n,x)=>n+x.length,0),scan={status:'Preparing selected source evidence…'},key=attackScanKey(record,b);
+ attackAiScans.set(key,scan);activeAttackScan=scan;filterBusy=true;let checked=0,found=0,discarded=0,unavailable=0;
+ const update=message=>{scan.status=message;refreshAttackAiPanels();};
+ const current=()=>panel.isConnected&&ui.page==='analysis'&&ui.runId===record.id;
+ try{
+  for(const batch of batches){
+   if(!current())break;
+   update('Checking '+(checked+1)+'–'+(checked+batch.length)+' of '+total+' source passages…');
+   const result=await discoveryRequest('/api/ai',{task:'techniques',passages:batch},55000);
+   const parsed=parseTechniqueDraft(result.draft,batch);
+   update('Checking suggested technique IDs against the official MITRE catalog…');
+   const validated=await verifyTechniqueSuggestions(parsed.suggestions,loadAttackCatalog);
+   for(const p of batch){
+    attackAiDrafts.set(attackDraftKey(record,b,p.id),{items:validated.verified.filter(t=>t.passage_id===p.id),unavailable:validated.unavailable.filter(t=>t.passage_id===p.id).length});
+   }
+   checked+=batch.length;found+=validated.verified.length;
+   unavailable+=validated.unavailable.length;
+   discarded+=parsed.rejected+validated.invalid.length+(Number.isInteger(result.draft?.rejected)&&result.draft.rejected>=0?result.draft.rejected:0);
+  }
+  update('Checked '+checked+' of '+total+' passages. '+found+' catalog-validated suggestion(s).'+(skipped.length?' '+skipped.length+' passage(s) skipped because the original quotation was missing or too long.':'')+(discarded?' '+discarded+' unsupported or invalid suggestion(s) filtered out.':'')+(unavailable?' '+unavailable+' mapping(s) could not be catalog-checked; retry when MITRE is available.':'')+' Review and add the ones you agree with.');
+ }catch(error){
+  update('Checked '+checked+' of '+total+' passages. '+(error?.message||'AI technique search failed.')+' Previously completed suggestions are still available. Retry or choose a technique manually.');
+ }finally{activeAttackScan=null;filterBusy=false;refreshAttackAiPanels();}
+}
+async function acceptAttackAi(target){
+ const panel=target.closest('[data-attack-ai]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id),cid=target.dataset.candidate;
+ if(record.data.status!=='draft'||b.fingerprint!==panel.dataset.fingerprint)throw Error('The case changed. Find fresh suggestions before adding one.');
+ const c=b.candidates.find(x=>x.id===cid);
+ const row=attackAiDrafts.get(attackDraftKey(record,b,cid))?.items.find(t=>t.id===target.dataset.id&&t.domain===target.dataset.domain);
+ if(!c||!row||!c.quote.includes(row.evidence_quote)||!techniqueById(getAttackCatalog(row.domain),row.id))throw Error('That suggestion is no longer valid. Find techniques again.');
+ const form=panel.closest('form[data-form="assessment"]');
+ if(form){
+  if(form.querySelector('[name="candidate_id"]').value!==cid)throw Error('Choose the same source passage before adding this technique.');
+  const idsField=form.querySelector('[name="attack_ids"]'),notes=form.querySelector('[name="notes"]'),ids=splitList(idsField.value);
+  if(ids.includes(row.id))return;
+  ids.push(row.id);idsField.value=ids.join(', ');notes.value=[notes.value,techniqueNote(row)].filter(Boolean).join('\n');
+  const selected=form.querySelector('[data-inline-attack-selected]');if(selected)selected.innerHTML=inlineAttackSelected(ids,notes.value);
+  dirty=true;updateStorageStatus();refreshAttackAiPanels();notify('Technique added to the draft. Save your assessment to keep it.');
+ }else{
+  if(!allowLeave())return;
+  await commit(r=>{
+   const current=r.get('run',record.id),currentBaseline=r.get('baseline',current.data.baseline_id).data;
+   if(currentBaseline.fingerprint!==b.fingerprint)throw Error('The case changed. Find fresh suggestions.');
+   const a=C.mergedAssessment(current.data.assessments[cid]);
+   if(a.attack_ids.includes(row.id))throw Error('This technique is already recorded for this passage.');
+   a.attack_ids=[...a.attack_ids,row.id];a.notes=[a.notes,techniqueNote(row)].filter(Boolean).join('\n');
+   return C.saveAssessment(r,current.id,cid,a,actor,current.revision);
+  },'AI-suggested technique added to the draft case. Verify the evidence before sharing.');
+ }
+}
 function inlineAttackPicker(a){
  return '<div data-inline-attack class="attack-picker">'+hidden('attack_ids',a.attack_ids.join(', '))+'<h4>Choose ATT&CK techniques</h4><p class="help">Choose an environment, attacker goal and technique. Only select techniques supported by this passage.</p>'+select('inline-attack-domain','1. Environment',ATTACK_DOMAINS.map(d=>[d.id,d.label]),ui.attackDomain)+select('inline-attack-category','2. Attacker goal / category',[['all','All categories']],'all','disabled')+field('inline-attack-search','Search (optional)','',{placeholder:'Technique name or ID',disabled:true})+select('inline-attack-technique','3. Technique / sub-technique',[['','Load the catalog to choose…']],'','disabled')+'<p class="small" data-inline-attack-status role="status">Load the official MITRE ATT&CK catalog.</p><div class="button-row">'+btn('Load technique catalog','inline-attack-load','','small','refresh')+'</div><p class="help" data-inline-attack-description></p><a data-inline-attack-link href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer" hidden>Read official MITRE technique</a>'+field('inline-attack-support','Why does this passage support the technique?','',{rows:2,placeholder:'Explain the supporting evidence.'})+'<div class="button-row">'+btn('Add technique','inline-attack-add','','small','plus')+'</div><div data-inline-attack-selected>'+inlineAttackSelected(a.attack_ids,a.notes)+'</div><p class="help">Selected techniques are included when you save the assessment and appear in Your report.</p></div>';
 }
@@ -523,7 +619,7 @@ function updateInlineAttack(panel,action,id){
  }else{
   ids=ids.filter(x=>x!==id);notes.value=notes.value.split('\n').filter(line=>!line.startsWith('ATT&CK '+id+':')).join('\n');
  }
- idsField.value=ids.join(', ');panel.querySelector('[data-inline-attack-selected]').innerHTML=inlineAttackSelected(ids,notes.value);dirty=true;updateStorageStatus();
+ idsField.value=ids.join(', ');panel.querySelector('[data-inline-attack-selected]').innerHTML=inlineAttackSelected(ids,notes.value);dirty=true;updateStorageStatus();refreshAttackAiPanels();
 }
 
 function attackPicker(b,run,revision){
@@ -698,9 +794,9 @@ ${Object.values(b.sources).map(s=>`<div class="row between"><div><strong>${h(s.t
    return 'Possible ATT&CK mapping: '+techniqueLabel(id,c)+' ('+id+') — source passage "'+c.title+'"'+(explanation?', supporting observation: '+explanation:'')+'.';
   }).join('\n');
 
-  out+=`<section class="panel"><div class="assessment-intro"><h2>Enter attack methods</h2><p>Choose a technique below or describe the reported behavior in your own words. MITRE ATT&CK is a reference guide to common attacker goals and techniques. Use it to describe what the report actually shows, not to assume the same activity happened at Zidane.</p></div>
+  out+=`<section class="panel"><div class="assessment-intro"><h2>Enter attack methods</h2><p>Find techniques with AI, choose them manually, or describe the reported behavior in your own words. MITRE ATT&CK is a reference guide to common attacker goals and techniques. Use it to describe what the report actually shows, not to assume the same activity happened at Zidane.</p></div>
   <div class="guide-example"><strong>Example: Valid Accounts (T1078).</strong><p>Attackers may use legitimate account credentials to get or keep access. Only use this label when the source evidence supports it.</p></div>
-  ${!done?attackPicker(b,run,r.revision):''}
+  ${!done?attackAiPanel(r,b)+attackPicker(b,run,r.revision):''}
   <h3>Techniques recorded in this case</h3>
   ${mappings.length?mappings.map(({id,c})=>`<article class="simple-case"><div><h3>${h(techniqueLabel(id,c))} · ${h(id)}</h3><p>From passage: ${h(c.title)}</p><p class="small">Source evidence: ${h(c.source_location||'Location not recorded')}</p><p class="small">Potential Zidane connection: ${h(run.assessments[c.id]?.connection_reason||'Not yet assessed; do not assume the technique applies to Zidane.')}</p>
  <p class="small">Mapping explanation: ${h(run.assessments[c.id]?.notes?.split('\n').find(line=>line.startsWith('ATT&CK '+id+':'))||'No mapping explanation recorded.')}</p>
@@ -1109,6 +1205,7 @@ function render() {
  const initials=actor.trim().split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase()||'A';
  app.innerHTML=`<div class="app-shell figma-workspace"><header class="workspace-topbar"><div class="topbar-location"><button class="mobile-menu" type="button" data-action="toggle-menu" aria-label="Toggle navigation" aria-expanded="${ui.mobileMenu}" aria-controls="workspace-navigation">${icon('menu')}</button><a class="workspace-logo" href="#/overview" data-nav="overview" aria-label="Project Zidane home"><span class="brand-symbol" aria-hidden="true">Z</span><strong>Zidane</strong></a><span class="topbar-divider">/</span><span class="workspace-crumb">${h(pages[ui.page])}</span>${activeRun?`<span class="topbar-divider case-crumb">/</span><strong class="workspace-active-case">${h(activeRun.data.campaign)}</strong>`:''}</div><div class="topbar-actions"><div class="saved-state" id="save-status"><span class="dot"></span>Saved on this device</div><div class="actor-control"><span class="workspace-avatar" aria-hidden="true">${h(initials)}</span><div><label for="actor-name">Analyst name</label><input id="actor-name" name="actor" value="${h(actor)}" aria-label="Analyst or reviewer name" placeholder="Your name" maxlength="80" title="Local analyst or reviewer label; this is not an authenticated account."></div></div></div></header><aside class="app-sidebar"><nav id="workspace-navigation" class="workspace-navigation ${ui.mobileMenu?'open':''}" aria-label="Primary navigation"><div class="sidebar-project"><div class="sidebar-project-icon">${icon('layers')}</div><div><strong>Project Zidane</strong><small>Intelligence workspace</small></div></div><div class="sidebar-create">${btn('Add a report','create-case','','primary','plus')}</div><div class="nav-group-label">Workspace</div>${nav(['overview','intelligence','analysis','review','combined','exports'])}${workspaceCases()}<div class="nav-group-label resources-label">Resources</div>${nav(['about','example'])}<div class="sidebar-note"><span class="dot"></span><div><strong>Local workspace</strong><small>Research prototype</small></div></div></nav></aside><div class="app-main"><main class="content" id="main">${!storage.persistent?alert('This session cannot save to browser storage. Keep a workspace backup before closing the page.','warning'):''}${body}<footer class="application-footer"><span>Project Zidane is fictional. Source evidence and analyst judgments are kept separate.</span><span>Browser-based research prototype</span></footer></main></div></div>${modalHtml()}`;
  setupAssessmentSteps();
+ refreshAttackAiPanels();
  const inline=app.querySelector('[data-inline-attack]');
  if(inline){const details=inline.closest('details');if(details)details.addEventListener('toggle',()=>{if(details.open&&inline.querySelector('[name="inline-attack-category"]').disabled&&!inline.querySelector('[data-action="inline-attack-load"]').disabled)loadInlineAttack(inline);});if(details?.open&&getAttackCatalog(inline.querySelector('[name="inline-attack-domain"]').value))loadInlineAttack(inline);}
  updateStorageStatus();
@@ -1271,6 +1368,8 @@ document.addEventListener('click',async event=>{
   else if(action==='ai-extract'){if(websiteBusy)throw Error('Wait for website analysis to finish.');await extractIntoCase(target);}
   else if(action==='ai-filter'){await generateAssessmentDraft(target);}
   else if(action==='ai-apply'){applyFilterDraft(target);}
+  else if(action==='find-ai-techniques'){await generateAttackAi(target);}
+  else if(action==='accept-ai-technique'){await acceptAttackAi(target);}
    else if(action==='use-findings'){fillSummaryFromFindings(target.closest('form[data-form="summary"]'));}
   else if(action==='inline-attack-load'){await loadInlineAttack(target.closest('[data-inline-attack]'));}
   else if(action==='inline-attack-add'||action==='inline-attack-remove'){updateInlineAttack(target.closest('[data-inline-attack]'),action,id);}
