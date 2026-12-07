@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {JSDOM} from 'jsdom';
+import {IDBFactory} from 'fake-indexeddb';
+import * as C from '../dist/core.js';
+const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
+const seed=JSON.parse(await readFile(new URL('../dist/seed.json',import.meta.url),'utf8'));
+const url='https://example.org/salt-typhoon';
+const quote='The public report describes legitimate administrative tools being misused.';
+const secondQuote='The public report identifies a need for improved defensive monitoring.';
+const waitFor=async(check,label='expected page')=>{for(let i=0;i<250;i++){const x=check();if(x)return x;await new Promise(resolve=>setTimeout(resolve,8));}throw Error('Did not see '+label+': '+(globalThis.document?.querySelector('#main')?.textContent??'').slice(0,350)+'; '+(globalThis.document?.querySelector('[data-discovery-status]')?.textContent??''));};
+const response=(value,status=200)=>({ok:status>=200&&status<300,status,json:async()=>structuredClone(value)});
+function browser(idb=new IDBFactory()){
+ const dom=new JSDOM(html,{url:'https://zidane-ui-test.example/',pretendToBeVisual:true});
+ const w=dom.window;w.scrollTo=()=>{};w.confirm=()=>true;
+ w.HTMLElement.prototype.scrollIntoView=function(){};
+ w.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
+ for(const k of ['window','document','location','history','localStorage','FormData','Blob'])globalThis[k]=w[k];
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:w.navigator});
+ Object.defineProperty(globalThis,'isSecureContext',{configurable:true,value:true});
+ globalThis.indexedDB=idb;globalThis.BroadcastChannel=undefined;return dom;
+}
+function create(name='Salt Typhoon',website=url){
+ document.querySelector('[data-action=create-case]').click();
+ const form=document.querySelector('form[data-form=create-case]');
+ assert.ok(form);
+ form.querySelector('[name=case_name]').value=name;
+ form.querySelector('[name=case_url]').value=website;
+ form.querySelector('[name=case_url]').dispatchEvent(new window.Event('input',{bubbles:true}));
+ return form;
+}
+function click(form,action){const el=form.querySelector('[data-action='+action+']');assert.ok(el,action);el.click();}
+function submit(form){form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));}
+function errorFree(){assert.doesNotMatch(document.querySelector('#main').textContent,/Unable to display this view|link is not defined/);}
+const doc=(u,sections=[{text:quote,location:'Section 1'}])=>({url:u,title:'Public source report',publisher:'Public publisher',sections,truncated:false});
+function extracted(q){return {draft:{passages:[{title:'Administrative activity',quote:q,observation:'The source reports a defensive concern.'}]}};}
+test('Browser: direct source search, partial AI failure, save checked evidence, reopen, add second website, and navigate assessment tabs',async()=>{
+ const idb=new IDBFactory();let dom=browser(idb);let aiCalls=0;
+ globalThis.fetch=async(path,opts={})=>{
+  if(String(path).endsWith('/seed.json'))return response(seed);
+  const body=JSON.parse(opts.body);
+  if(path==='/api/source')return response(doc(body.url,[{text:quote,location:'Section 1'},{text:secondQuote,location:'Section 2'}]));
+  if(path==='/api/ai'&&body.task==='extract'){aiCalls++;return aiCalls===2?response({error:'API credit limit reached.'},429):response(extracted(body.report));}
+  throw Error('Unexpected request '+path);
+ };
+ try{
+  await import('../dist/app.js?discovery-browser');
+  await waitFor(()=>document.querySelector('[data-action=create-case]'),'home');
+  let form=create();click(form,'find-evidence');
+  await waitFor(()=>form.querySelector('[data-action=save-discovered]'),'discovery results');
+  assert.match(form.querySelector('[data-discovery-results]').textContent,/API credit limit reached/);
+  assert.match(form.querySelector('[data-discovery-results]').textContent,/Read 1 of 2/);
+  assert.equal(form.querySelector('[data-discovery-results] a').href,url);
+  assert.equal(form.querySelectorAll('[data-discovery-finding]').length,1);
+  click(form,'save-discovered');
+  await waitFor(()=>document.querySelector('form[data-form=assessment]'),'saved case');
+  errorFree();
+  assert.match(document.querySelector('.evidence-box').textContent,/legitimate administrative tools/);
+  assert.ok(document.querySelector('#main a[href="'+url+'"]'));
+  for(const tab of ['about','general-summary','zidane-summary','report','complete','assessment']){
+   document.querySelector('[data-tab='+tab+']').click();errorFree();
+  }
+  document.querySelector('[data-action=add-passage]').click();
+  form=document.querySelector('form[data-form=add-passage]');
+  const url2='https://example.net/second-report';
+  form.querySelector('[name=case_url]').value=url2;
+  click(form,'find-evidence');
+  await waitFor(()=>form.querySelector('[data-action=save-discovered]'),'second website evidence');
+  click(form,'save-discovered');
+  await waitFor(()=>document.querySelector('#main a[href="'+url2+'"]')&&!document.querySelector('#editor-dialog'),'second source saved');
+  errorFree();
+  assert.ok(document.querySelector('#main a[href="'+url+'"]'));
+  document.querySelector('[data-nav=combined]').click();errorFree();
+  document.querySelector('[data-action=combined-tab][data-tab=example]').click();errorFree();
+  document.querySelector('[data-action=combined-tab][data-tab=saved]').click();errorFree();
+  document.querySelector('[data-nav=exports]').click();errorFree();
+  dom.window.close();dom=browser(idb);await import('../dist/app.js?discovery-reopen');
+  await waitFor(()=>document.querySelector('[data-nav=analysis]'),'reopen');
+  document.querySelector('[data-nav=analysis]').click();
+  await waitFor(()=>document.querySelector('#main a[href="'+url2+'"]'),'persisted second website');
+  errorFree();
+ }finally{dom.window.close();}
+});
+test('Browser: invalid URL, blocked website, link-only save, retry, site search and cancellation recover without crashing',async()=>{
+ const dom=browser();let mode='blocked',attempts=0;
+ globalThis.fetch=async(path,opts={})=>{
+  if(String(path).endsWith('/seed.json'))return response(seed);
+  const body=JSON.parse(opts.body);attempts++;
+  if(mode==='cancel')return new Promise((_,reject)=>{opts.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});});
+  if(path==='/api/source'&&mode==='blocked')return response({error:'The website refused the request or is unavailable.'},422);
+  if(path==='/api/source')return response(doc(body.url));
+  if(path==='/api/ai'&&body.task==='discover')return response({draft:{sources:[{url:'https://example.org/report',title:'Found report',publisher:'Example'},{url:'https://outside.example.net/article',title:'Outside',publisher:'Outside'}]}});
+  if(path==='/api/ai'&&body.task==='extract')return response(extracted(quote));
+  throw Error('Unexpected request '+path);
+ };
+ try{
+  await import('../dist/app.js?discovery-failures');await waitFor(()=>document.querySelector('[data-action=create-case]'));
+  let form=create('Blocked case','javascript:alert(1)');click(form,'find-evidence');
+  assert.match(form.querySelector('[data-discovery-status]').textContent,/public report or website URL/);
+  assert.equal(attempts,0);
+  form.querySelector('[name=case_url]').value=url;click(form,'find-evidence');
+  await waitFor(()=>form.querySelector('[data-action=save-discovered]'),'blocked report fallback');
+  assert.match(form.querySelector('[data-discovery-status]').textContent,/No evidence was extracted/);
+  assert.match(form.querySelector('[data-discovery-results]').textContent,/refused the request/);
+  assert.equal(form.querySelector('[data-action=find-evidence]').disabled,false);
+  click(form,'save-discovered');
+  await waitFor(()=>document.querySelector('.empty-source'),'link-only case');
+  errorFree();assert.ok(document.querySelector('#main a[href="'+url+'"]'));
+  document.querySelector('[data-action=add-passage][data-case]').click();
+  form=document.querySelector('form[data-form=add-passage]');mode='ok';
+  click(form,'find-evidence');await waitFor(()=>form.querySelector('[data-action=save-discovered]'));
+  click(form,'save-discovered');await waitFor(()=>document.querySelector('form[data-form=assessment]'));errorFree();
+  form=create('Site search','https://example.org/');
+  form.querySelector('[data-site-search=true]').click();await waitFor(()=>form.querySelector('[data-action=save-discovered]'));
+  assert.equal(form.querySelectorAll('[data-discovery-source]').length,1);assert.match(form.querySelector('[data-discovery-results]').textContent,/Found report|Public source report/);
+  assert.doesNotMatch(form.querySelector('[data-discovery-results]').textContent,/Outside/);
+  document.querySelector('[data-action=close-modal]').click();
+  mode='cancel';form=create('Canceled case',url);click(form,'find-evidence');
+  document.querySelector('[data-action=close-modal]').click();
+  await waitFor(()=>!document.querySelector('#editor-dialog'));mode='ok';
+  // The canceled request must release its lock so a fresh search can succeed.
+  await new Promise(resolve=>setTimeout(resolve,30));form=create('Retry after cancel',url);click(form,'find-evidence');
+  await waitFor(()=>form.querySelector('[data-action=save-discovered]'),'search after cancellation');
+  errorFree();
+ }finally{dom.window.close();}
+});
+test('Core: adding a new source preserves frozen inputs, retains prior findings and validates exports',async()=>{
+ const repo=new C.Repository(C.seedWorkspace(seed));
+ const profile=repo.list('profile')[0].id,rules=repo.list('rules')[0].id;
+ const b=await C.createCaseFromReport(repo,{name:'New source test',url,profileVersion:profile,ruleVersion:rules,passages:[]},'Analyst');
+ const run=C.createRun(repo,b.id,'Test','Analyst');
+ const next=await C.addPassagesToDraft(repo,run.id,[{quote,observation:'Reported behavior',title:'First finding',location:'Section 1'}],'Analyst',run.revision,{url});
+ const nextBase=repo.get('baseline',next.data.baseline_id).data;
+ assert.equal(Object.values(nextBase.sources)[0].coverage,'partial');
+ assert.equal(Object.values(repo.get('baseline',b.id).data.sources)[0].coverage,'not reviewed');
+ const other=await C.addPassagesToDraft(repo,run.id,[{quote:secondQuote,observation:'Reported need',title:'Second finding',location:'Section 2'}],'Analyst',next.revision,{url:'https://example.net/other',title:'Other source'});
+ const final=repo.get('baseline',other.data.baseline_id).data;
+ assert.equal(Object.keys(final.sources).length,2);assert.equal(final.candidates.length,2);
+ await C.validateBaseline(final);
+ await C.importInterchange(new C.Repository(C.emptyWorkspace()),C.buildBundle(repo,run.id,true),'Recipient');
+ assert.equal(C.validUrl('https://user:password@example.org/'),false);
+});
