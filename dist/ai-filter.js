@@ -6,6 +6,33 @@ function parseJsonDraft(raw){
 
 const draftText=(value,max=450)=>typeof value==='string'?value.trim().slice(0,max):'';
 
+// Keep copied text verbatim; split at paragraph or word boundaries where possible.
+// A bounded overlap helps preserve context without silently omitting any text.
+export const MAX_PASTED_ARTICLE=27000;
+export function splitPastedArticle(raw,location=''){
+ const source=String(raw??'').trim();
+ if(source.length<40)throw Error('Paste at least 40 characters of the article.');
+ if(source.length>MAX_PASTED_ARTICLE)throw Error('Paste up to 27,000 characters at a time. Analyze the rest as another section of the same source.');
+ const parts=[];let start=0;
+ while(start<source.length){
+  let end=Math.min(start+5000,source.length);
+  if(end<source.length){
+   const newline=source.lastIndexOf('\n',end),space=source.lastIndexOf(' ',end);
+   if(newline>=start+4600)end=newline;
+   else if(space>=start+4600)end=space;
+   // Include at least forty characters in the next section.
+   if(source.length-end<40)end=source.length-40;
+  }
+  const text=source.slice(start,end).trim();
+  if(text.length>=40)parts.push(text);
+  if(end===source.length)break;
+  start=Math.max(start+1,end-100);
+ }
+ if(!parts.length||parts.length>6)throw Error('Paste a shorter article section.');
+ const prefix=String(location??'').trim().slice(0,180);
+ return parts.map((text,i)=>({text,location:(prefix?prefix+' · ':'')+'Pasted article section '+(i+1)+' of '+parts.length+' (analyst supplied; check original)'}));
+}
+
 export function extractMessages(report,location='',campaign=''){
  const excerpt=String(report??'').trim();
  if(excerpt.length<40||excerpt.length>5000)throw new Error('Paste a report section between 40 and 5,000 characters. Analyze longer reports section by section.');
