@@ -113,7 +113,9 @@ async function generateCombined(){
   const draft=validateSynthesis(result.draft,payload);
   if(combinedSignature(combinedView())!==signature){combinedAi.status='Selection or saved evidence changed. Generate a new assessment.';return;}
   combinedAi.draft=draft;combinedAi.status='Draft ready. Verify the evidence references before sharing.';
-  const file=await makeCombinedFile(v,draft,repo());const saved=await saveCombinedFile(file,{open:false});if(!saved)combinedAi.status='Draft ready, but automatic saving failed. Download the share file or save again.';
+  const file=await makeCombinedFile(v,draft,repo());
+   if(ui.page!=='combined'||ui.modal||dirty||busy){combinedAi.status='Draft ready. Return to the combined assessment and save it when you are ready.';return;}
+   const saved=await saveCombinedFile(file,{open:false});if(!saved)combinedAi.status='Draft ready, but automatic saving failed. Download the share file or save again.';
  }catch(error){combinedAi.status=error.message||'AI synthesis failed.';notify(combinedAi.status,true);}
  finally{combinedAi.pending=false;if(ui.page==='combined'&&!ui.modal&&!dirty)render();}
 }
@@ -173,8 +175,8 @@ function navigate(page,options={}) {
 }
 async function commit(callback,message,after) {
  if(busy)return;busy=true;document.documentElement.setAttribute('aria-busy','true');
- const working=C.clone(state),workingRepo=new C.Repository(working);
  try{
+  const working=C.clone(state),workingRepo=new C.Repository(working);
   const result=await callback(workingRepo);const saved=await storage.save(working,envelope.revision);
   envelope=saved;state=saved.workspace;dirty=false;otherTab=false;ui.modal=null;
   if(after)after(result);channel?.postMessage({revision:saved.revision});render();notify(message);return result;
@@ -874,6 +876,7 @@ async function findEvidence(target){
 async function saveDiscovered(target){
  const panel=target.closest('[data-discovery]'),form=panel.closest('form'),entry=discoveredEvidence.get(form);
  if(!entry||websiteBusy||filterBusy)throw Error('Find evidence first.');
+ if([...form.querySelectorAll('[data-case-passage] input,[data-case-passage] textarea')].some(el=>el.value.trim()))throw Error('Manual findings are also in this form. Save them separately or clear them before saving selected AI findings.');
  if(!actor.trim())throw Error('Enter your analyst name before saving.');
  if(form.querySelector('[name="case_url"]').value.trim()!==entry.website)throw Error('The website changed. Search the new website before saving.');
  if(form.querySelector('[name="case_name"]')&&form.querySelector('[name="case_name"]').value.trim()!==entry.campaign)throw Error('The campaign name changed. Run evidence discovery again.');
@@ -881,10 +884,10 @@ async function saveDiscovered(target){
  if(!selected.length)throw Error('Select at least one source.');
  const values=Object.fromEntries(new FormData(form).entries());
  await commit(async r=>{
-  let run;
+  let run,changed=false;
   if(form.dataset.form==='create-case'){
    const first=selected[0],c=await C.createCaseFromReport(r,{name:entry.campaign,url:first.url,sourceTitle:first.title,publisher:first.publisher,profileVersion:values.profile_version,ruleVersion:values.rules_version,passages:first.passages},actor);
-   run=C.createRun(r,c.id,entry.campaign+' · CTI review',actor);
+   run=C.createRun(r,c.id,entry.campaign+' · CTI review',actor);changed=true;
   }else{
    run=r.get('run',values.run_id);
    if(run.revision!==Number(values.revision))throw Error('The case changed. Reopen it before saving.');
@@ -893,8 +896,9 @@ async function saveDiscovered(target){
    const b=r.get('baseline',run.data.baseline_id).data,canonical=value=>{const u=new URL(value);u.hash='';return u.href;},existing=Object.values(b.sources).find(s=>canonical(s.url)===canonical(source.url));
    const passages=source.passages.filter(p=>!existing||!b.candidates.some(c=>c.source_id===existing.id&&c.quote===p.quote));
    if(existing&&!passages.length)continue;
-   run=await C.addPassagesToDraft(r,run.id,passages,actor,run.revision,source);
+   run=await C.addPassagesToDraft(r,run.id,passages,actor,run.revision,source);changed=true;
   }
+  if(!changed)throw Error('These source links and quotations are already saved in this case. No duplicate findings were added.');
   return run;
  },'Selected source links and AI evidence drafts saved.',result=>{ui.runId=result.id;ui.candidateId=null;ui.analysisTab='assessment';ui.assessmentStep=0;ui.page='analysis';location.hash='/analysis';});
 }
