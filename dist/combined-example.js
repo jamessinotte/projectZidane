@@ -22,6 +22,7 @@ export function combinedExample(){
  const volt={key:VOLT_EXAMPLE.sourceUrl,source:{title:voltTitle,url:VOLT_EXAMPLE.sourceUrl,coverage:'partial'},campaignKeys:['volt typhoon'],decision:'defer',score:0,passages:VOLT_EXAMPLE.findings.filter(x=>['VTX-02','VTX-03'].includes(x.id)).map(x=>finding('volt typhoon',x.id,x.title,'Advisory page '+x.page,x.observation,x.quote,[t(x.technique,x.techniqueName,'The source describes this broad behavior; this is a preliminary analyst mapping.')],x.proposedCheck,x.unknown))};
  // Example values are illustrative, not saved report scores or independently reviewed decisions.
  const view=buildCombined({weights:DEFAULT_WEIGHTS,adversaries:[{key:'sandworm',name:'Sandworm',reportCount:1,counts},{key:'volt typhoon',name:'Volt Typhoon',reportCount:1,counts}],reports:[sand,volt]});
+ view.example=true;
  const refs=(...keys)=>view.findings.filter(f=>f.entries.some(e=>keys.includes(e.candidateId))).map(f=>f.id);
  const draft={
   overview:'Both reports show that trusted administrative capabilities can be misused. The combined lesson is to investigate normal administrative access, visibility and operational management boundaries together rather than relying on malware-specific indicators. The campaigns differ in objectives and reported consequences; no shared attribution or Zidane exposure is established.',
