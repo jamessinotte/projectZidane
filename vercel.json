@@ -1,12 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "npm run check && node --check api/ai.js && node --check dist/ai-filter.js && node --check dist/attack-catalog.js && node --test tests/intelligence.test.mjs",
+  "buildCommand": "npm run check && node --check api/ai.js && node --check dist/ai-filter.js && node --check dist/attack-catalog.js && node --test tests/intelligence.test.mjs && node --check api/source.js && node --test tests/source-intake.test.mjs",
   "installCommand": "",
   "outputDirectory": "dist",
   "functions": {
     "api/ai.js": {
       "maxDuration": 60
+    },
+    "api/source.js": {
+      "maxDuration": 30
     }
   }
 }
