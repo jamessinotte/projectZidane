@@ -2,6 +2,7 @@ import {makeMessages} from '../dist/assistant.js';
 import {synthesisMessages,validateSynthesis} from '../dist/combined.js';
 import {validateSourceUrl,sameWebsite} from './source.js';
 import {mappingMessages,parseTechniqueDraft} from '../dist/attack-ai.js';
+import {connectionMessages,parseConnectionDraft} from '../dist/connection-ai.js';
 import { extractMessages, parseExtractedPassages, triageMessages, parseTriageDraft } from '../dist/ai-filter.js';
 
 // Fixed-purpose public endpoint. The API key never reaches the browser.
@@ -12,6 +13,7 @@ const enumStr = values => ({type:'string',enum:values});
 const assessmentFields = ['evidence_reason','required_access','connection_reason','zidane_pathway','targetable_function','consequence','next_step','solution_specifics','defensive_requirement','intelligence_requirement','assumptions','unknowns','evidence_confidence_reason','relevance_confidence_reason','decision_reason'];
 const schemas = {
  ask: objectSchema({answer:str}),
+ connection: objectSchema({reported_behavior:str,evidence_quote:str,connection_reason:str,links:{type:'array',items:objectSchema({asset_id:str,reason:str})},relevance:enumStr(['directly relevant','strongly analogous','generally instructive','background']),assumptions:str,unknowns:str,relevance_confidence:enumStr(['low','medium','high']),confidence_reason:str,next_check:str}),
  techniques: objectSchema({suggestions:{type:'array',items:objectSchema({passage_id:str,id:str,domain:enumStr(['enterprise-attack','ics-attack','mobile-attack']),evidence_quote:str,reason:str})}}),
  synthesis: objectSchema({overview:str,insights:{type:'array',items:objectSchema({text:str,evidence_ids:{type:'array',items:str}})},actions:{type:'array',items:objectSchema({stage:enumStr(['now','next','later']),text:str,why:str,evidence_ids:{type:'array',items:str}})},uncertainties:{type:'array',items:str}}),
  extract: objectSchema({passages:{type:'array',items:objectSchema({title:str,quote:str,observation:str})}}),
@@ -92,6 +94,7 @@ export default async function handler(req,res){
  try{
   if(body.task==='extract'){messages=extractMessages(body.report,body.location,body.campaign);}
   else if(body.task==='techniques'){messages=mappingMessages(body.passages);}
+  else if(body.task==='connection'){messages=connectionMessages(body.baseline,body.candidateId,body.evidenceStatus);}
   else if(body.task==='triage'){
    baseline=body.baseline;candidate=baseline?.candidates?.find(c=>c.id===body.candidateId);
    messages=triageMessages(baseline,candidate);
@@ -116,7 +119,7 @@ export default async function handler(req,res){
   if(result.status!=='completed')return res.status(502).json({error:'OpenAI did not complete the structured response. Try a shorter passage.'});
   const raw=(result.output||[]).flatMap(item=>item.type==='message'?item.content||[]:[]).filter(item=>item.type==='output_text').map(item=>item.text).join('');
   if(!raw)return res.status(502).json({error:'No usable draft was returned.'});
-  const draft=body.task==='extract'?parseExtractedPassages(raw,body.report,body.location):body.task==='triage'?parseTriageDraft(raw,baseline):body.task==='techniques'?parseTechniqueDraft(raw,body.passages):JSON.parse(raw);
+  const draft=body.task==='extract'?parseExtractedPassages(raw,body.report,body.location):body.task==='triage'?parseTriageDraft(raw,baseline):body.task==='techniques'?parseTechniqueDraft(raw,body.passages):body.task==='connection'?parseConnectionDraft(raw,body.baseline,body.candidateId,body.evidenceStatus):JSON.parse(raw);
   if(body.task==='synthesis')validateSynthesis(draft,body.assessment);
    if(body.task==='ask'&&(typeof draft.answer!=='string'||!draft.answer.trim()))throw Error('Empty assistant draft');
   return res.status(200).json({draft,model:MODEL});
