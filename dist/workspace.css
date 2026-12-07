@@ -294,3 +294,10 @@ table{font-size:.87rem}thead{background:#f7f7f8}th{font-size:.73rem;color:#686a6
 .article-url-card .button-row{margin-top:10px}
 .discovery-intake>[data-discovery-status]{margin:12px 0;color:#254e71;font-weight:600;overflow-wrap:anywhere}
 @media(max-width:650px){.article-input-card{padding:10px}.article-input-heading{gap:8px}.article-input-card textarea{min-height:160px}.article-input-card .button-row>.btn{width:100%;justify-content:center}.article-url-card .button-row{flex-wrap:wrap}}
+
+/* Both website and pasted-article AI paths remain first-class controls. */
+.article-url-card{border:1px solid #b9d6ed;background:#f5faff;margin:14px 0;padding:15px}
+.article-url-card .article-input-heading{margin-bottom:8px}
+.article-url-card .button-row{flex-wrap:wrap}
+.article-url-card .btn.primary{white-space:normal}
+@media(max-width:650px){.article-url-card{padding:10px}.article-url-card .button-row>.btn.primary{width:100%;justify-content:center}}

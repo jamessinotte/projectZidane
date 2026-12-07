@@ -47,7 +47,14 @@ test('Browser: direct source search, partial AI failure, save checked evidence, 
  try{
   await import('../dist/app.js?discovery-browser');
   await waitFor(()=>document.querySelector('[data-action=create-case]'),'home');
-  let form=create();click(form,'find-evidence');
+  let form=create();
+  const websiteButton=form.querySelector('[data-action=find-evidence]:not([data-site-search])'),pasteInput=form.querySelector('[name=paste_article_text]'),pasteButton=form.querySelector('[data-action=find-pasted-evidence]');
+  assert.ok(websiteButton&&pasteInput&&pasteButton);
+  assert.match(websiteButton.textContent,/Analyze website with AI/);
+  assert.equal(websiteButton.closest('details'),null);assert.equal(pasteInput.closest('details'),null);
+  assert.ok(websiteButton.compareDocumentPosition(pasteInput)&window.Node.DOCUMENT_POSITION_FOLLOWING);
+  assert.equal(websiteButton.disabled,false);assert.equal(pasteButton.disabled,false);
+  click(form,'find-evidence');
   await waitFor(()=>form.querySelector('[data-action=save-discovered]'),'discovery results');
   assert.match(form.querySelector('[data-discovery-results]').textContent,/API credit limit reached/);
   assert.match(form.querySelector('[data-discovery-results]').textContent,/Read 1 of 2/);
@@ -196,5 +203,38 @@ test('Browser: paste an entire article before any website request, resume partia
   await waitFor(()=>document.querySelector('[data-nav=analysis]'));document.querySelector('[data-nav=analysis]').click();
   await waitFor(()=>document.querySelector('.evidence-box')?.textContent.includes(secondQuote),'reopened pasted article');
   errorFree();
+ }finally{dom.window.close();}
+});
+
+test('Browser: both AI input options stay available and same-source extraction preserves pasted findings',async()=>{
+ const dom=browser();let readerCalls=0,extractCalls=0;
+ globalThis.fetch=async(path,opts={})=>{
+  if(String(path).endsWith('/seed.json'))return response(seed);
+  const body=JSON.parse(opts.body);
+  if(path==='/api/source'){readerCalls++;return response(doc(body.url,[{text:secondQuote,location:'Section 2'}]));}
+  if(path==='/api/ai'&&body.task==='extract'){extractCalls++;return response(extracted(body.report));}
+  throw Error('Unexpected request '+path);
+ };
+ try{
+  await import('../dist/app.js?dual-intake-options');await waitFor(()=>document.querySelector('[data-action=create-case]'));
+  const form=create('Both options',url),input=form.querySelector('[name=paste_article_text]');
+  input.value=quote;input.dispatchEvent(new window.Event('input',{bubbles:true}));
+  click(form,'find-pasted-evidence');
+  await waitFor(()=>form.querySelector('[data-action=save-discovered]'),'pasted finding');
+  assert.equal(readerCalls,0);assert.equal(extractCalls,1);
+  const first=form.querySelector('[data-discovery-finding]');first.checked=false;
+  click(form,'find-evidence');
+  await waitFor(()=>form.querySelectorAll('[data-discovery-finding]').length===2,'website and pasted findings');
+  assert.equal(readerCalls,1);assert.equal(extractCalls,2);
+  assert.equal(input.value,quote);
+  assert.equal(form.querySelector('[data-discovery-finding="0:0"]').checked,false);
+  assert.equal(form.querySelector('[data-discovery-finding="0:1"]').checked,true);
+  assert.match(form.querySelector('[data-discovery-results]').textContent,/Pasted article text supplied by analyst/);
+  click(form,'find-pasted-evidence');
+  await waitFor(()=>/already been analyzed/.test(form.querySelector('[data-discovery-status]').textContent),'preserved pasted checkpoint');
+  assert.equal(extractCalls,2);
+  click(form,'save-discovered');
+  await waitFor(()=>document.querySelector('form[data-form=assessment]'),'saved selected website evidence');
+  errorFree();assert.match(document.querySelector('.evidence-box').textContent,/improved defensive monitoring/);
  }finally{dom.window.close();}
 });

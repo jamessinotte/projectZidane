@@ -11,7 +11,7 @@ Project Zidane helps analysts decide which cyber threat intelligence deserves li
 ### 1. Add a report and collect evidence
 
 1. Select **Add a report**. Enter the campaign or case name and paste a public report URL.
-2. Paste the entire article in the visible **Paste the entire article** box and click **Analyze pasted article**, or select **Find evidence with AI** to read the linked website. Use **Search this entire site** to discover relevant pages on the supplied host. No automatic reading attempt is required before pasting.
+2. Select **Analyze website with AI** directly below the source URL to automatically read the linked report, or paste the entire article in the visible **Paste the entire article** box and click **Analyze pasted article**. Both options stay available; no automatic reading attempt is required before pasting. Use **Search this entire site** to discover relevant pages on the supplied host.
 3. Review the extracted findings by source. Expand **Original source quotation** and compare the text with its summary; check the source itself for context.
 4. Select the source reports and findings to keep and click **Save evidence & continue**. Each finding records the original source, quotation, location and plain-language observation.
 
