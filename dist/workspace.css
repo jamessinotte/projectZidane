@@ -213,3 +213,39 @@ table{font-size:.87rem}thead{background:#f7f7f8}th{font-size:.73rem;color:#686a6
 .section-ai-citation{padding:9px 0;border-bottom:1px solid #d9e5ee}
 .section-ai-citation:last-child{border-bottom:0}
 .section-ai-citation blockquote{white-space:pre-wrap;margin:6px 0;font-size:.84rem}
+
+
+/* One finding, one review area. Keep extra context available without
+   competing columns or repeated source cards. */
+.draft-workbench,.draft-workbench.has-inline-comparison{display:flex;flex-direction:column;gap:10px;min-width:0}
+.draft-workbench .assessment-panel{order:0;width:100%;min-width:0;max-width:none}
+.draft-workbench .analysis-evidence,.draft-workbench.has-inline-comparison .analysis-evidence{order:1;width:100%;position:static;max-height:none;overflow:visible;padding:10px 12px;min-width:0}
+.draft-workbench .analysis-evidence .workspace-inspector-title{display:none}
+.draft-workbench .analysis-evidence .evidence-help{margin:0}
+.draft-workbench .evidence-comparison{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+.draft-workbench .comparison-flow{display:flex;flex-direction:row;justify-content:flex-start;gap:7px;padding:2px 8px;color:#50677a;font-size:.78rem}
+.draft-workbench .comparison-arrow{transform:rotate(90deg)}
+.draft-workbench .evidence-box{background:#fff;border:1px solid #d6e3ee;border-radius:7px;padding:13px;margin:8px 0 12px}
+.draft-workbench .evidence-comparison .original-passage{background:#f7f9fb;border:0}
+.draft-workbench .evidence-comparison .observation-block{background:#eef7ff;border:0}
+.draft-workbench .evidence-definition{font-size:.79rem;margin:3px 0 6px}
+.draft-workbench .evidence-label{font-weight:700;color:#274965}
+.draft-workbench .evidence-box blockquote{line-height:1.65}
+.assessment-ai-bar{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.assessment-ai-bar p{margin:4px 0 0}
+.draft-workbench [data-ai-review]{padding:10px 13px;margin:0 0 14px}
+.draft-workbench [data-ai-review]>details{margin-top:6px;font-size:.8rem}
+.finding-reference,.finding-technical,.finding-confidence,.retention-checklist{border:1px solid #dce5ed;background:#fff;border-radius:7px;padding:11px 13px;margin:10px 0}
+.finding-reference[hidden]{display:none!important}
+.finding-reference>summary,.finding-technical>summary,.finding-confidence>summary,.retention-checklist>summary{cursor:pointer;font-weight:650;font-size:.86rem;color:#294f70}
+.finding-technical[open]>summary,.finding-confidence[open]>summary,.retention-checklist[open]>summary{margin-bottom:12px}
+.finding-technical .ai-technique-panel{margin-top:10px}
+.finding-confidence .form-section{margin:0;padding:0;border:0}
+.retention-checklist ul{padding-left:19px;margin:9px 0;font-size:.82rem;color:#495d6d}
+.retention-checklist li{margin:4px 0}
+.draft-workbench .decision-guide{padding:10px 12px;margin:6px 0 12px}
+.draft-workbench .form-section-title{margin-bottom:8px}
+.draft-workbench .assessment-step-panel .field{margin-bottom:11px}
+.draft-workbench .assessment-steps{margin:12px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.draft-workbench .assessment-steps button{width:100%;min-width:0;font-size:.82rem}
+@media(max-width:650px){.draft-workbench .assessment-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.draft-workbench .evidence-box{padding:9px}.assessment-ai-bar{align-items:stretch}.assessment-ai-bar>.btn{justify-content:center}}
