@@ -77,8 +77,10 @@ test('Create a case, open its source, assess multiple passages and reopen the wo
     assert.equal(document.querySelector('[name=misp_value]').value,'example.org');
     assert.equal(document.querySelector('[name=solution_specifics]').value,'Ask the support team to list their accounts.');
     document.querySelector('[data-nav=example]').click();
+    document.querySelector('[data-group=exampleTab][data-tab=evidence]').click();
     assert.equal(document.querySelectorAll('.example-finding').length,4);
     assert.match(document.querySelector('.example-review').textContent,/not received an independent human review/i);
+    document.querySelector('[data-group=exampleTab][data-tab=zidane]').click();
     assert.equal(document.querySelectorAll('.example-actions li').length,3);
   } finally {dom.window.close();}
 });
