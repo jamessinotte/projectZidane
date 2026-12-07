@@ -108,6 +108,10 @@ test('Start with a website, add evidence later, and move through the guided step
     assert.equal(form.querySelector('[data-step-panel="1"]').hidden,true);
     const comparison=form.querySelector('[data-evidence-comparison-slot] .evidence-box');
     assert.ok(comparison,'source comparison belongs directly in the verification step');
+    assert.equal(form.querySelector('[data-finding-reference]').hidden,true);
+    assert.equal(form.querySelector('.finding-technical').open,false);
+    assert.ok(form.querySelector('.finding-technical [data-attack-ai]'));
+    assert.ok(form.querySelector('.finding-technical .misp-guide'));
     assert.match(comparison.querySelector('.original-passage').textContent,/An exact quoted passage/);
     assert.match(comparison.querySelector('.observation-block').textContent,/The report describes an incident/);
     assert.match(form.querySelector('[for="f-evidence_status"]').textContent,/Does the original source passage support this summary/);
@@ -117,7 +121,10 @@ test('Start with a website, add evidence later, and move through the guided step
     form.querySelector('[data-action=assessment-next]').click();
     assert.equal(form.querySelector('[data-step-panel="0"]').hidden,true);
     assert.equal(form.querySelector('[data-step-panel="1"]').hidden,false);
+    assert.equal(form.querySelector('[data-finding-reference]').hidden,false);
+    assert.equal(form.querySelector('[data-finding-reference]').open,false);
     assert.equal(document.querySelector('[data-evidence-reference-slot] .evidence-box'),comparison);
+    assert.ok(form.querySelector('[data-step-panel="1"] [data-connection-ai]'));
     form.querySelector('[data-action=assessment-back]').click();
     assert.equal(form.querySelector('[data-evidence-comparison-slot] .evidence-box'),comparison);
     form.querySelector('[data-action=assessment-next]').click();
@@ -126,6 +133,14 @@ test('Start with a website, add evidence later, and move through the guided step
     assert.equal(form.querySelector('[data-step-panel="2"]').hidden,false);
     form.querySelector('[data-action=assessment-next]').click();
     assert.equal(form.querySelector('[data-step-panel="3"]').hidden,false);
+    assert.equal(form.querySelector('[data-finding-confidence]').open,false);
+    assert.ok(form.querySelector('[data-finding-confidence] [name=evidence_level]'));
+    form.querySelector('[name=analyst_decision]').value='retain';
+    form.querySelector('[name=analyst_decision]').dispatchEvent(new window.Event('change',{bubbles:true}));
+    assert.equal(form.querySelector('[data-retention-checklist]').open,true);
+    assert.match(form.querySelector('[data-retention-heading]').textContent,/remaining requirement/);
+    assert.match(form.querySelector('[data-retention-items]').textContent,/Evidence confidence/);
+    assert.equal(form.querySelector('[data-finding-confidence]').open,true);
     form.querySelector('[name=analyst_decision]').value='defer';
     form.querySelector('[name=decision_reason]').value='The Zidane connection is unknown.';
     form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
