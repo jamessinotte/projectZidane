@@ -56,7 +56,7 @@ Select **Generate AI answers**, review the three drafts and their references, an
 
 ### 6. Your report and Finish
 
-Review the evidence, seven case answers, technique mappings, proposed solutions, uncertainty and decision status in **Your report**. Print/save a PDF or download Markdown for reading. Complete every candidate assessment and all seven summary answers before using **Finish** to freeze the initial analysis. Export the analysis JSON or MISP event directly.
+Review the evidence, seven case answers, technique mappings, proposed solutions, uncertainty and decision status in **Your report**. Download a PDF or Markdown for reading. PDF export includes analyst and any recorded reviewer names, decisions, case answers, all evidence, techniques, validation measurements and limitations. Complete every candidate assessment and all seven summary answers before using **Finish** to freeze the initial analysis. Export the PDF, analysis JSON or MISP event directly.
 
 ## Intelligence dashboard: MISP-guided triage
 
@@ -94,7 +94,7 @@ Use **Export & share** for:
 | Download all reports | Share multiple case reports and analyses in one portable report pack. |
 | Combined assessment JSON | Share a saved leadership report and its selected supporting files. |
 | Workspace backup JSON | Preserve the entire local workspace, saved reports and custom weights. Restoring replaces the local workspace after confirmation. |
-| CSV, Markdown, print/save PDF | Read or present results; these are not editable workspace imports. |
+| CSV, Markdown, direct PDF | Read or present results; these are not editable workspace imports. |
 | MISP event JSON | Share eligible retained intelligence with an authorized MISP instance. |
 
 Compatible case, analysis and report-pack JSON imports merge records without silently overwriting conflicts. Combined imports preserve the report snapshot separately; merging its supporting cases is optional. Case fingerprints detect changed content but do not prove source authenticity or authorship.

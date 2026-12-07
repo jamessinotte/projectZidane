@@ -26,7 +26,7 @@ function browser(factory){
 function click(selector){const el=document.querySelector(selector);assert.ok(el,selector);el.click();}
 function submit(form){form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));}
 async function currentState(factory){const storage=await openStorage(factory);try{return (await storage.load()).workspace;}finally{storage.close();}}
-async function fixture(){
+async function fixture({review=true}={}){
  const state=C.seedWorkspace(seed),repo=new C.Repository(state);
  for(const label of ['QA campaign one','QA campaign two']){
   const made=await C.createCaseFromReport(repo,{name:label,url:'https://example.org/'+label.replaceAll(' ','-'),profileVersion:'slides-2',ruleVersion:'slide-method-2',passages:[{title:'Synthetic administrative activity',quote:'Synthetic test evidence about legitimate administrative activity.',observation:'Synthetic example for a defensive test only.',location:'Test section 1'}]},'Analyst');
@@ -36,7 +36,7 @@ async function fixture(){
   run=C.saveAssessment(repo,run.id,c.id,a,'Analyst',run.revision);
   run=C.saveSummary(repo,run.id,Object.fromEntries(b.ruleset.questions.map((_,i)=>[String(i),'Synthetic answer — not actual threat intelligence.'])),'Analyst',run.revision);
   run=C.completeRun(repo,run.id,1,'Analyst',run.revision);
-  C.reviewCandidate(repo,run.id,c.id,'retain','Synthetic QA review.','Reviewer',run.revision);
+  if(review)C.reviewCandidate(repo,run.id,c.id,'retain','Synthetic QA review.','Reviewer',run.revision);
  }
  return state;
 }
@@ -134,4 +134,31 @@ test('AI endpoint: rejects invalid input, cross-origin requests and malformed pr
   mode='ok';const success=await invoke(req(body));assert.equal(success.status,200);assert.equal(success.body.draft.passages.length,1);
   assert.equal(success.body.draft.passages[0].quote,'Synthetic defensive evidence is present.');
  }finally{globalThis.fetch=oldFetch;if(previous===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=previous;}
+});
+
+test('Browser: disabled review navigation, MISP and PDF exports, and combined synthesis for analyst-only findings',async()=>{
+ const factory=new IDBFactory(),storage=await openStorage(factory);await storage.save(await fixture({review:false}),0);storage.close();
+ const dom=browser(factory);let calls=0;
+ globalThis.fetch=async(path,opts={})=>{
+  if(String(path).endsWith('/seed.json'))return response(seed);
+  const data=JSON.parse(opts.body);
+  if(path==='/api/ai'&&data.task==='synthesis'){
+   calls++;assert.equal(data.assessment.findings.length,2);assert.ok(data.assessment.findings.every(f=>!f.reviewed));
+   const ids=data.assessment.findings.map(f=>f.id);
+   return response({draft:{overview:'Combined unreviewed analyst findings.',insights:[{text:'Shared administrative theme.',evidence_ids:ids}],actions:[{stage:'now',text:'Confirm inventory.',why:'Synthetic defensive check.',evidence_ids:ids}],uncertainties:['No confirmed exposure.']}});
+  }
+  throw Error('Unexpected request '+path);
+ };
+ try{
+  await import('../dist/app.js?exports-no-review');await waitFor(()=>document.querySelector('[data-nav=exports]'),'workspace');
+  const placeholder=document.querySelector('.nav-unavailable');assert.match(placeholder.textContent,/Review findings.*Not featured yet/);assert.equal(placeholder.getAttribute('aria-disabled'),'true');assert.equal(document.querySelector('[data-nav=review]'),null);
+  click('[data-nav=exports]');
+  assert.ok(document.querySelector('[data-action=export-misp]'));assert.ok(document.querySelector('[data-action=download-case-pdf]'));
+  click('[data-nav=combined]');
+  assert.equal(document.querySelector('[data-combined-drafts]'),null);
+  const button=document.querySelector('[data-action=generate-combined]');assert.equal(button.disabled,false);assert.ok(document.querySelector('[data-action=download-combined-pdf]'));
+  button.click();
+  await waitFor(()=>document.querySelector('#main')?.textContent.includes('Combined unreviewed analyst findings.'),'combined synthesis');
+  assert.equal(calls,1);
+ }finally{dom.window.close();}
 });
