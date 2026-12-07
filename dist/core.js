@@ -233,7 +233,7 @@ export async function createCaseFromReport(repo, input, actor) {
   validateProfile(repo.get('profile', input.profileVersion).data);
   const rules = repo.get('rules', input.ruleVersion).data; validateRules(rules); validateQuestions(rules.questions);
   const campaign = input.name.trim(), sourceId = newId('source');
-  const source = {id:sourceId, title:(input.sourceTitle ?? '').trim() || campaign, publisher:(input.publisher ?? '').trim() || 'Not supplied', published:(input.published ?? '').trim() || 'Unknown', url:input.url.trim(), coverage:'partial', coverage_notes:'Only the passages entered here are captured; full report coverage is not established.', synthetic:false};
+  const source = {id:sourceId, title:(input.sourceTitle ?? '').trim() || campaign, publisher:(input.publisher ?? '').trim() || 'Not supplied', published:(input.published ?? '').trim() || 'Unknown', url:input.url.trim(), coverage:input.passages.length?'partial':'not reviewed', coverage_notes:'Saved website link and selected findings; full report coverage is not established.', synthetic:false};
   repo.save('source', sourceId, source, actor, 'source.saved');
   const ids = input.passages.map((p, index) => {
     const id = newId('candidate');
@@ -260,20 +260,33 @@ function ownedDraft(run, actor) {
 }
 // Append evidence by making a new snapshot for this draft. Previous snapshots,
 // completed runs and other analysts' work remain unchanged.
-export async function addPassagesToDraft(repo, runId, passages, actor, expected) {
+export async function addPassagesToDraft(repo, runId, passages, actor, expected, sourceInput = null) {
   const record = repo.get('run', runId), run = record.data; ownedDraft(run, actor);
   if (record.revision !== expected) throw new ConflictError('This analysis changed. Reload before adding evidence.');
-  requireThat(Array.isArray(passages) && passages.length > 0, 'Add at least one source passage.');
+  requireThat(Array.isArray(passages) && (passages.length > 0 || sourceInput), 'Add at least one source or finding.');
   for (const p of passages) {
     requireThat(object(p) && present(p.quote) && present(p.observation), 'Each passage needs the report’s words and an observation.');
     for (const key of ['title','location']) requireThat(text(p[key] ?? ''), `Passage ${key} must be text.`);
   }
-  const original = repo.get('baseline', run.baseline_id).data, sourceId = Object.keys(original.sources)[0];
-  requireThat(sourceId, 'This case has no source. Create a case with a source link first.');
+  const original = repo.get('baseline', run.baseline_id).data;
+  const sources = {...original.sources};
+  let sourceId = Object.keys(sources)[0], newSource = null;
+  if(sourceInput){
+    requireThat(validUrl(sourceInput.url), 'Enter a valid source website URL.');
+    const url = new URL(sourceInput.url.trim()); url.hash='';
+    sourceId=Object.keys(sources).find(id=>{try{const existing=new URL(sources[id].url);existing.hash='';return existing.href===url.href;}catch{return false;}});
+    if(!sourceId){
+      sourceId=newId('source');
+      newSource={id:sourceId,title:(sourceInput.title??'').trim()||url.hostname+url.pathname,publisher:(sourceInput.publisher??'').trim()||url.hostname,published:'Unknown',url:sourceInput.url.trim(),coverage:passages.length?'partial':'not reviewed',coverage_notes:'Saved website link and selected findings; full coverage is not established.',synthetic:false};
+      sources[sourceId]=newSource;
+    }else requireThat(passages.length>0,'This source is already saved. Analyze it to add new findings.');
+  }
+  requireThat(sourceId, 'This case has no source. Add a source link first.');
   const added = passages.map((p, index) => ({id:newId('candidate'),campaign:original.campaign,title:(p.title??'').trim() || `Passage ${original.candidates.length+index+1}`,source_id:sourceId,source_location:(p.location??'').trim(),quote:p.quote.trim(),observation:p.observation.trim(),preparer_notes:''}));
-  const candidates = [...original.candidates, ...added], {campaign,profile,ruleset,sources} = original;
+  const candidates = [...original.candidates, ...added], {campaign,profile,ruleset} = original;
   const next = {...original,id:newId('case'),supersedes:original.id,created_at:now(),created_by:actor,candidates,fingerprint:await fingerprint({campaign,profile,ruleset,sources,candidates})};
   await validateBaseline(next);
+  if(newSource)repo.save('source',sourceId,newSource,actor,'source.saved');
   for (const candidate of added) repo.save('candidate',candidate.id,candidate,actor,'candidate.saved');
   repo.save('baseline',next.id,next,actor,'case.evidence-added',0,true);
   run.baseline_id = next.id;
