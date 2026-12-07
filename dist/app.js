@@ -7,7 +7,7 @@ import {COMBINED_SCHEMA,PACK_SCHEMA,SHARE_SCHEMAS,makeCombinedFile,makeReportPac
 import {archiveHtml,snapshotHtml,printSnapshot} from './combined-area.js';
 import {openStorage, memoryStorage, StaleWorkspaceError} from './storage.js';
 import {LocalAssistant, MODELS} from './assistant.js';
-import {extractMessages,parseExtractedPassages,triageMessages,parseTriageDraft} from './ai-filter.js';
+import {extractMessages,parseExtractedPassages,triageMessages,parseTriageDraft,splitPastedArticle,MAX_PASTED_ARTICLE} from './ai-filter.js';
 import {VOLT_EXAMPLE} from './volt-example.js';
 import {clientReport, clientReportMarkdown} from './report.js';
 import {ATTACK_VERSION,ATTACK_DOMAINS,getAttackCatalog,loadAttackCatalog,listTacticTechniques,techniqueById} from './attack-catalog.js';
@@ -301,7 +301,7 @@ function aboutPage(profile=activeProfile(),embedded=false) {
 function guidePage(embedded=false){return `${embedded?'':head('User manual','Project Zidane user manual','AI-assisted intelligence review, from a source website to a leadership assessment.')} 
  <section class="guide-lead"><div class="guide-kicker">THE PROJECT</div><h2>Decide which intelligence deserves Zidane's attention</h2><p>Zidane is a fictional transportable microreactor program. The team evaluates public cyber threat reports, decides which findings deserve limited analyst time, and identifies practical defensive questions. AI drafts the analysis; an analyst verifies the evidence and makes the decision.</p></section>
  <section class="panel guide-section"><h2>Start here: the AI-assisted workflow</h2><div class="guide-steps">
- <div><span>1</span><div><h3>Add a report</h3><p>Enter the campaign name and paste a public article URL. Click <strong>Find evidence with AI</strong>. To look for other relevant pages on the same website, use <strong>Search this entire site</strong>.</p><p>Open the original quotations, keep the useful findings checked, then click <strong>Save evidence &amp; continue</strong>. Each finding keeps its source, location, exact quotation and plain-language summary.</p></div></div>
+ <div><span>1</span><div><h3>Add a report</h3><p>Enter the campaign name and public article URL. Paste the entire article into the visible text box and click <strong>Analyze pasted article</strong>, or click <strong>Find evidence with AI</strong> to read the URL automatically. To discover related pages on the same website, use <strong>Search this entire site</strong>.</p><p>Open the original quotations, keep the useful findings checked, then click <strong>Save evidence &amp; continue</strong>. Each finding keeps its source, location, exact quotation and plain-language summary.</p></div></div>
  <div><span>2</span><div><h3>Review each finding in Evidence</h3><p>Use the source-grouped finding selector or Previous/Next. Click <strong>Draft with AI</strong>, then <strong>Fill assessment for review</strong> to prefill suggested analysis. Work through the four steps below, verify the draft and save your decision.</p></div></div>
  <div><span>3</span><div><h3>Complete the case overview</h3><p>Open <strong>Case overview</strong>, choose the evidence to use and click <strong>Generate AI answers</strong>. Review all three answers and their supporting passages, select <strong>Fill answers for review</strong>, edit as needed and save. Describe the reported incident, affected targets and behaviors—not a Zidane incident.</p></div></div>
  <div><span>4</span><div><h3>Review attack methods</h3><p>Open <strong>Attack methods</strong>. Techniques already saved in Evidence appear here, grouped by MITRE ATT&amp;CK ID. Use <strong>Find techniques with AI</strong> to identify additional mappings. Review the supporting quotation and reason, then add only the techniques you agree with. Expand <strong>Add a technique manually</strong> when needed.</p><p>Click <strong>Draft summary with AI</strong> to fill the editable methods answer using saved evidence. Review it and select <strong>Save &amp; continue to Zidane relevance</strong>. Do not enter separate copies of the same evidence.</p></div></div>
@@ -327,7 +327,7 @@ function guidePage(embedded=false){return `${embedded?'':head('User manual','Pro
  <div><dt>MISP</dt><dd>A standard for organizing and sharing threat intelligence. Zidane uses a MISP-guided review rubric and can export reviewed retained findings as an unpublished, organization-only event file. It is not connected to a MISP server.</dd></div>
  </dl><div class="guide-example"><p><strong>Illustrative evidence:</strong> A report describes misuse of legitimate accounts at another organization.</p><p><strong>Technique:</strong> Valid Accounts (T1078), if supported by the passage.</p><p><strong>Potential Zidane connection:</strong> Comparable accounts may matter if they exist. Their existence is not established.</p><p><strong>Defensive question:</strong> Which relevant accounts exist, and how are they managed?</p></div></section>
  <section class="panel guide-section"><h2>Review, export and collaborate</h2><p>In <strong>Review findings</strong>, a teammate using a different analyst label checks each completed finding and records a decision with a reason. They can record quality measurements and compare two independent runs on the same frozen inputs. Agreement does not establish correctness.</p><p>Use <strong>Export &amp; share</strong> to download an individual analysis, a neutral case, all reports, or a complete workspace backup. Import compatible JSON files in another browser. Combined assessments can be saved locally and shared through <strong>Download share file</strong>; PDF and Markdown are for reading. MISP export requires completion, all findings reviewed and at least one reviewed retain. Actual import into the receiving MISP instance must be checked.</p><p class="small">Saved work is local to this browser. Analyst names are workflow labels, not authenticated accounts. JSON report imports merge compatible records; restoring a full workspace backup replaces local work after confirmation.</p></section>
- <section class="panel guide-section"><h2>AI limits and project scope</h2><p>OpenAI is the default cloud assistant and uses the project's API credits. Use only public or approved evidence; selected evidence and company context may be sent for processing. The API key remains server-side. Some question and assessment tools also offer on-device WebLLM, which requires WebGPU and a model download.</p><p>Automatic discovery is restricted to the supplied website and reads supported HTML or plain text. PDF reports, login-required pages and some JavaScript-rendered websites may not be readable. Use Manual evidence entry to paste the exact passage and its location or use the pasted-text AI extraction tool. Search coverage may be partial; no findings does not mean no threats exist. If credits, connectivity or validation cause an error, retry with a shorter selection or continue manually.</p><p class="small">The original slides describe a broader goal of 5–8 curated campaigns and working MISP records. The revised beta proposal begins with Volt Typhoon and Sandworm; formal approval of the revised scope has not been recorded. ATT&amp;CK mapping is optional in the beta interface, but confirm the final submission requirements.</p></section>`;}
+ <section class="panel guide-section"><h2>AI limits and project scope</h2><p>OpenAI is the default cloud assistant and uses the project's API credits. Use only public or approved evidence; selected evidence and company context may be sent for processing. The API key remains server-side. Some question and assessment tools also offer on-device WebLLM, which requires WebGPU and a model download.</p><p>Automatic discovery is restricted to the supplied website and reads supported HTML or plain text. PDF reports, login-required pages and some JavaScript-rendered websites may not be readable. Paste the full article into the text box at the beginning of Add a report and click Analyze pasted article. Long text is divided into sections (up to 27,000 characters per submission). Manual evidence entry remains available for specific findings. Search coverage may be partial; no findings does not mean no threats exist. If credits, connectivity or validation cause an error, retry with a shorter selection or continue manually.</p><p class="small">The original slides describe a broader goal of 5–8 curated campaigns and working MISP records. The revised beta proposal begins with Volt Typhoon and Sandworm; formal approval of the revised scope has not been recorded. ATT&amp;CK mapping is optional in the beta interface, but confirm the final submission requirements.</p></section>`;}
 
 function exampleAiTip(label,prompt){
  return `<section class="example-ai-tip"><div><strong>How AI can help with ${h(label)}</strong><p>In an interactive case, first use <b>Find evidence with AI</b> to collect source passages, then use the AI tool in the corresponding analysis section. For extra questions, try: “${h(prompt)}” Verify all suggestions against the original source.</p></div>${btn('Try this in your own case','new-run','data-case="starter-volt-slides"','small','arrow')}</section>`;
@@ -1065,19 +1065,40 @@ function filterEngineFields(){
  return select('ai-filter-engine','AI engine',[['cloud','OpenAI (team API credits)'],...MODELS.map(m=>[m.id,'On-device: '+m.label])],'cloud')+'<p class="help">OpenAI receives only the selected excerpt and, for assessments, the saved company context and rules. Use public or approved material. The API key stays on the server. Cloud requests use the project’s API credits; usage limits apply.</p>';
 }
 
-function aiIntakePanel(){
- return '<section class="panel" data-ai-intake><h3>Read the website with AI (optional)</h3><p>Paste a public report link above. Zidane reads available website text, proposes evidence, and keeps the original link for review.</p><div class="button-row">'+btn('Analyze website with AI','ai-read-url','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><details><summary>AI settings or website unavailable?</summary>'+filterEngineFields()+'<p class="help">If a website blocks automatic reading, paste its text here. You do not need to identify the important passages yourself.</p>'+field('ai-report-text','Report text (optional fallback)','',{rows:5,placeholder:'Paste a report section if the website cannot be read.'})+field('ai-report-location','Source location (optional)','',{placeholder:'Page or section'})+btn('Analyze pasted text','ai-extract','','small','compass')+'</details></section>';
-}
-
-
 const discoveredEvidence=new WeakMap();
+const pastedArticleResults=new WeakMap();
 let activeDiscovery=null;
 function cancelDiscovery(){activeDiscovery?.abort();}
 function discoveryError(error){if(error?.name==='TimeoutError')return 'The request timed out. Try again, or save the link and add evidence later.';if(error?.name==='AbortError')return 'Evidence search canceled. No unsaved findings were added.';return error?.message||'Evidence discovery could not finish. Save the link or try again.';}
-function evidenceDiscoveryPanel(campaign=''){
- return '<section class="panel" data-discovery data-campaign="'+h(campaign)+'"><h3>Find evidence on this website</h3><p>Paste a report link. AI finds the relevant quotations and creates summaries for you.</p><div class="button-row">'+btn('Find evidence with AI','find-evidence','','primary','compass')+btn('Search this entire site','find-evidence','data-site-search="true"','small','compass')+'</div><p class="small">Only the website you provide is searched. Uses team API credits. Review findings before saving.</p><p class="small" data-discovery-status role="status" aria-live="polite"></p><div data-discovery-results></div></section>';
+function discoveryIdentity(form){
+ const panel=form.querySelector('[data-discovery]'),name=form.querySelector('[name="case_name"]'),campaign=(name?.value||panel.dataset.campaign||'').trim();
+ if(!campaign||campaign.length>160)throw Error('Enter a campaign or incident name first.');
+ const websiteInput=form.querySelector('[name="case_url"]');let website;
+ try{const raw=websiteInput.value.trim();if(!raw)throw Error();const u=new URL(/^[a-z]+:\/\//i.test(raw)?raw:'https://'+raw);if(!C.validUrl(u.href)||u.username||u.password||u.port||!u.hostname.includes('.'))throw Error();u.hash='';website=u.href;websiteInput.value=website;}catch{throw Error('Paste the specific public report or website URL first. The source link is required for evidence traceability.');}
+ return {campaign,website,websiteInput,name};
 }
-
+function checkDiscoveryReady(form){
+ if(websiteBusy||filterBusy||combinedAi.pending||triageAi.pending||assistant.running||assistantState.pending)throw Error('Finish the active AI request before starting another.');
+ if([...form.querySelectorAll('[data-case-passage] input,[data-case-passage] textarea')].some(el=>el.value.trim()))throw Error('Save or remove the current manual findings before starting an automatic search.');
+}
+function evidenceDiscoveryPanel(campaign=''){
+ return '<section class="panel discovery-intake" data-discovery data-campaign="'+h(campaign)+'"><h3>Find evidence with AI</h3><p>Choose how to provide the report. Both options create evidence findings linked to the source URL above.</p><div class="article-input-card"><div class="article-input-heading"><span class="article-input-icon">'+icon('file')+'</span><div><h4>Paste the entire article</h4><p>Copy the article from your browser and paste it here. You do not need to select individual passages.</p></div></div><div class="field"><label for="f-paste_article_text">Article text</label><textarea id="f-paste_article_text" name="paste_article_text" rows="9" placeholder="Paste the full article or report text here…" aria-describedby="paste-article-count"></textarea><p id="paste-article-count" class="small article-text-count" data-paste-count>0 / 27,000 characters</p></div><details class="paste-location"><summary>Page or section (optional)</summary>'+field('paste_article_location','Source location','',{placeholder:'For example: Incident update, September 2024'})+'</details><div class="button-row">'+btn('Analyze pasted article','find-pasted-evidence','','primary','compass')+'</div><p class="small">AI automatically reads the pasted text in sections and finds exact quotations. Review and save the findings below.</p></div><div class="article-intake-or"><span>OR</span></div><div class="article-url-card"><h4>Read the website automatically</h4><p>Use the URL above instead of copying the article.</p><div class="button-row">'+btn('Find evidence with AI','find-evidence','','small','compass')+btn('Search this entire site','find-evidence','data-site-search="true"','small','browser')+'</div></div><p class="small">Uses team OpenAI credits. Automatic website searches stay on the selected site. Submit only public or approved text.</p><p class="small" data-discovery-status role="status" aria-live="polite"></p><div data-discovery-results></div></section>';
+}
+function currentSelection(panel,entry){
+ return new Map(entry.results.map((source,i)=>[source.url,{included:panel.querySelector('[data-discovery-source="'+i+'"]')?.checked??true,findings:new Map(source.passages.map((p,j)=>[p.quote,panel.querySelector('[data-discovery-finding="'+i+':'+j+'"]')?.checked??true]))}]));
+}
+function restoreDiscoverySelection(panel,results,selection){
+ for(const [i,source] of results.entries()){
+  const prior=selection.get(source.url);if(!prior)continue;
+  const input=panel.querySelector('[data-discovery-source="'+i+'"]');if(input)input.checked=prior.included;
+  for(const [j,p] of source.passages.entries())if(prior.findings.has(p.quote)){
+   const box=panel.querySelector('[data-discovery-finding="'+i+':'+j+'"]');if(box)box.checked=prior.findings.get(p.quote);
+  }
+ }
+}
+function focusPastedArticle(panel){
+ const box=panel.querySelector('[name="paste_article_text"]');if(box){box.focus();box.scrollIntoView?.({block:'center',behavior:'smooth'});}
+}
 async function discoveryRequest(path,payload,timeout=50000,signal=activeDiscovery?.signal){
  let response;
  try{response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout)});}
@@ -1101,9 +1122,9 @@ async function findEvidence(target){
  if(websiteBusy||filterBusy||combinedAi.pending||triageAi.pending||assistant.running||assistantState.pending)throw Error('Finish the active AI request before starting another.');
  if([...form.querySelectorAll('[data-case-passage] input,[data-case-passage] textarea')].some(el=>el.value.trim()))throw Error('Save or remove the current manual findings before starting an automatic search.');
  const status=panel.querySelector('[data-discovery-status]'),setStatus=s=>{if(status.isConnected)status.textContent=s;};
- const buttons=[...form.querySelectorAll('button[type="submit"],[data-action="find-evidence"],[data-action="ai-read-url"],[data-action="ai-extract"],[data-action="save-discovered"]')];
+ const buttons=[...form.querySelectorAll('button[type="submit"],[data-action="find-evidence"],[data-action="find-pasted-evidence"],[data-action="save-discovered"]')];
  const controller=new AbortController();activeDiscovery=controller;websiteBusy=true;buttons.forEach(b=>b.disabled=true);if(name)name.readOnly=true;const originalLock=websiteInput.readOnly;websiteInput.readOnly=true;
- discoveredEvidence.delete(form);panel.querySelector('[data-discovery-results]').replaceChildren();
+ discoveredEvidence.delete(form);pastedArticleResults.delete(form);panel.querySelector('[data-discovery-results]').replaceChildren();
  let results=[];
  try{
   let sources;
@@ -1117,7 +1138,7 @@ async function findEvidence(target){
   }else{
    sources=[{url:website,title:new URL(website).hostname,publisher:new URL(website).hostname}];
   }
-  if(!sources.length){setStatus('No relevant pages were found on this website. Try a direct article link from the same site or refine the campaign name.');return;}
+  if(!sources.length){setStatus('No relevant pages were found on this website. Try a direct article link from the same site or paste the article text above.');focusPastedArticle(panel);return;}
   for(let i=0;i<sources.length;i++){
    if(!form.isConnected||controller.signal.aborted)return;
    const source=sources[i],s={...source,passages:[],note:'Source link found; no evidence verified yet.'};
@@ -1148,9 +1169,63 @@ async function findEvidence(target){
   if(!form.isConnected||controller.signal.aborted)return;
   discoveryResults(panel,results);discoveredEvidence.set(form,{campaign,website,results});dirty=true;updateStorageStatus();
   const count=results.reduce((n,s)=>n+s.passages.length,0);
-  setStatus(count?'Found '+count+' evidence draft(s) from '+results.length+' page(s). Review the quotations and save the ones you want.':'No evidence was extracted. See the source notes below. You can save the source link, retry, or use pasted text.');
- }catch(error){if(!controller.signal.aborted)setStatus(discoveryError(error));}
+  setStatus(count?'Found '+count+' evidence draft(s) from '+results.length+' page(s). Review the quotations and save the ones you want.':'No evidence was extracted. See the source notes below. Copy the article into the text box above and select Analyze pasted article, or save the source link.');if(!count)focusPastedArticle(panel);
+ }catch(error){if(!controller.signal.aborted){setStatus(discoveryError(error)+' You can also paste the article text above.');focusPastedArticle(panel);}}
  finally{if(activeDiscovery===controller){activeDiscovery=null;websiteBusy=false;}if(form.isConnected){buttons.forEach(b=>b.disabled=false);if(name)name.readOnly=false;websiteInput.readOnly=originalLock;}}
+}
+async function findPastedEvidence(target){
+ const panel=target.closest('[data-discovery]'),form=panel.closest('form');
+ const {campaign,website,websiteInput,name}=discoveryIdentity(form);
+ checkDiscoveryReady(form);
+ const input=panel.querySelector('[name="paste_article_text"]'),locationInput=panel.querySelector('[name="paste_article_location"]');
+ const article=input.value.trim(),location=locationInput.value.trim();
+ const sections=splitPastedArticle(article,location);
+ const entry=discoveredEvidence.get(form),matching=entry?.campaign===campaign&&entry?.website===website;
+ // Preserve partial website results and checked findings only for the same source identity.
+ const selection=matching?currentSelection(panel,entry):new Map();
+ const results=matching?C.clone(entry.results):[];
+ let source=results.find(x=>x.url===website);
+ if(!source){
+  source={url:website,title:form.querySelector('[name="case_source_title"]')?.value.trim()||campaign,publisher:form.querySelector('[name="case_publisher"]')?.value.trim()||new URL(website).hostname,passages:[],note:''};results.unshift(source);
+ }
+ const previous=pastedArticleResults.get(form);
+ const completed=previous?.campaign===campaign&&previous.website===website&&previous.article===article&&previous.location===location&&matching?new Set(previous.completed):new Set();
+ if(completed.size===sections.length){panel.querySelector('[data-discovery-status]').textContent='This pasted article has already been analyzed. Review the findings below, or paste another article.';return;}
+ const checkpoint={campaign,website,article,location,completed};
+ const controller=new AbortController(),status=panel.querySelector('[data-discovery-status]'),setStatus=message=>{if(status.isConnected)status.textContent=message;};
+ const buttons=[...form.querySelectorAll('button[type="submit"],[data-action="find-evidence"],[data-action="find-pasted-evidence"],[data-action="save-discovered"]')];
+ const locks=[websiteInput,name,input,locationInput].filter(Boolean).map(el=>[el,el.readOnly]);
+ activeDiscovery=controller;websiteBusy=true;buttons.forEach(b=>b.disabled=true);locks.forEach(([el])=>el.readOnly=true);
+ let failed=0,lastError='',rejected=0,added=0;
+ try{
+  for(const [i,section] of sections.entries()){
+   if(completed.has(i))continue;
+   if(!form.isConnected||controller.signal.aborted)return;
+   setStatus('Reading pasted article · section '+(i+1)+' of '+sections.length+'…');
+   try{
+    const result=await discoveryRequest('/api/ai',{task:'extract',report:section.text,location:section.location,campaign});
+    if(!form.isConnected||controller.signal.aborted)return;
+    if(!Array.isArray(result.draft?.passages))throw Error('AI returned an unexpected evidence format.');
+    const parsed=parseExtractedPassages(JSON.stringify({passages:result.draft.passages}),section.text,section.location);
+    rejected+=parsed.rejected;
+    for(const p of parsed.passages)if(!source.passages.some(x=>x.quote===p.quote)){source.passages.push(p);added++;}
+    completed.add(i);
+   }catch(error){
+    if(controller.signal.aborted)return;
+    failed++;lastError=discoveryError(error);
+    if([401,403,429,503].includes(error.status)||error.name==='TimeoutError')break;
+   }
+  }
+  if(!form.isConnected||controller.signal.aborted)return;
+  source.note='Pasted article text supplied by analyst. Read '+completed.size+' of '+sections.length+' pasted section(s). '+(completed.size<sections.length?'Partial analysis; retry to process remaining sections. ':'')+(source.passages.length?'Verify quotations and context against the linked article. ':'No exact quotations found. ')+(failed?' '+failed+' section(s) failed: '+lastError:'')+(rejected?' '+rejected+' invalid or duplicate AI quotation(s) rejected.':'');
+  discoveredEvidence.set(form,{campaign,website,results});pastedArticleResults.set(form,checkpoint);
+  discoveryResults(panel,results);restoreDiscoverySelection(panel,results,selection);
+  dirty=true;updateStorageStatus();
+  setStatus((added?'Found '+added+' new evidence draft(s). ':'No new evidence drafts. ')+'Read '+completed.size+' of '+sections.length+' pasted section(s). '+(failed?lastError+' Review saved drafts below; retry for remaining sections.':'Review the quotations below and select Save evidence & continue.'));
+ }finally{
+  if(activeDiscovery===controller){activeDiscovery=null;websiteBusy=false;}
+  if(form.isConnected){buttons.forEach(b=>b.disabled=false);locks.forEach(([el,value])=>el.readOnly=value);}
+ }
 }
 async function saveDiscovered(target){
  const panel=target.closest('[data-discovery]'),form=panel.closest('form'),entry=discoveredEvidence.get(form);
@@ -1231,52 +1306,7 @@ function addEvidenceDrafts(form,passages){
  if(count){list.closest('details')?.setAttribute('open','');form.querySelector('[name="case_url"]').readOnly=true;dirty=true;updateStorageStatus();}
  return count;
 }
-async function extractIntoCase(target){
- const panel=target.closest('[data-ai-intake]'),form=panel.closest('form');
- const report=panel.querySelector('[name="ai-report-text"]').value,location=panel.querySelector('[name="ai-report-location"]').value;
- extractMessages(report,location);
- if(!C.validUrl(form.querySelector('[name="case_url"]').value))throw Error('Enter the source website URL first.');
- const result=await requestFilter('extract',{report,location},panel);
- if(!form.isConnected)return;
- const verified=parseExtractedPassages(JSON.stringify({passages:result.draft.passages}),report,location);
- const count=addEvidenceDrafts(form,verified.passages);
- panel.querySelector('[data-ai-filter-status]').textContent=count?count+' evidence draft(s) ready. Check them below, then save.':'No new verified quotations were found. Try another section.';
-}
 let websiteBusy=false;
-async function analyzeWebsite(target){
- const panel=target.closest('[data-ai-intake]'),form=panel.closest('form'),input=form.querySelector('[name="case_url"]'),url=input.value.trim(),status=panel.querySelector('[data-ai-filter-status]');
- if(websiteBusy||filterBusy)throw Error('An analysis is already running.');
- if(!C.validUrl(url))throw Error('Paste a valid public website URL first.');
- const oldLock=input.readOnly;
- websiteBusy=true;input.readOnly=true;target.disabled=true;
- const submits=[...form.querySelectorAll('button[type="submit"]')];submits.forEach(b=>b.disabled=true);
- const setStatus=s=>{if(status.isConnected)status.textContent=s;};
- let count=0;
- try{
-  setStatus('Reading the source website…');
-  const response=await fetch('/api/source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url}),signal:AbortSignal.timeout(25000)});
-  const doc=await response.json().catch(()=>({error:'Website reading is unavailable.'}));
-  if(!response.ok)throw Error(doc.error||'The website could not be read.');
-  if(!form.isConnected)return;
-  const title=form.querySelector('[name="case_source_title"]'),publisher=form.querySelector('[name="case_publisher"]');
-  if(title&&!title.value.trim())title.value=doc.title||'';
-  if(publisher&&!publisher.value.trim())publisher.value=doc.publisher||'';
-  const sections=Array.isArray(doc.sections)?doc.sections:[];
-  if(!sections.length)throw Error('No readable report text. Use the optional pasted-text fallback.');
-  for(let i=0;i<sections.length;i++){
-   if(!form.isConnected)return;
-   setStatus('Analyzing website section '+(i+1)+' of '+sections.length+'…');
-   const report=sections[i].text,location=sections[i].location;
-   const result=await requestFilter('extract',{report,location},panel);
-   if(!form.isConnected)return;
-   const verified=parseExtractedPassages(JSON.stringify({passages:result.draft.passages}),report,location);
-   count+=addEvidenceDrafts(form,verified.passages);
-  }
-  const coverage=doc.truncated?' Only the first readable portion was analyzed; other sections may be missing.':' AI reviewed the readable text returned by the website; completeness is not guaranteed.';
-  setStatus(count?count+' new evidence draft(s). Review the findings below, then save.'+coverage:'No new exact quotations found. You can save the link or try the pasted-text fallback.'+coverage);
- }catch(error){setStatus((count?count+' evidence draft(s) extracted before the error. ':'')+(error.message||'Website analysis failed.')+' You can still save the link, or use the optional pasted-text fallback.');}
- finally{websiteBusy=false;if(form.isConnected){target.disabled=false;submits.forEach(b=>b.disabled=false);input.readOnly=oldLock||count>0;}}
-}
 
 async function generateAssessmentDraft(target){
  const panel=target.closest('[data-ai-review]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id),candidate=b.candidates.find(c=>c.id===panel.dataset.candidate);
@@ -1314,15 +1344,15 @@ function modalHtml() {
  if(!ui.modal)return '';const {type,id,caseId}=ui.modal;let heading,body;
  if(type==='create-case'){
   const profiles=records('profile'),rules=records('rules'),prefill=id?records('source').find(r=>r.id===id)?.data:null;heading='Add a report';
-  body=`<p>Enter the campaign name and paste the website you want AI to analyze.</p><form data-form="create-case" data-next-passage="1">
+  body=`<p>Enter the campaign name and source URL, then paste the entire article or let AI read the website.</p><form data-form="create-case" data-next-passage="1">
    ${field('case_name','Campaign or case name','',{required:true,placeholder:'For example: Volt Typhoon'})}${field('case_url','Website or report URL',prefill?.url??'',{type:'url',required:true,placeholder:'https://…',help:'Paste the specific public website or article to analyze.'})}<a class="btn small source-preview" id="case-source-link" target="_blank" rel="noopener noreferrer" ${prefill&&C.validUrl(prefill.url)?'href="'+h(prefill.url)+'"':'hidden'}>Open source website</a>
    <details class="case-optional"><summary>Source details · optional</summary><div class="details-content">${field('case_source_title','Report title',prefill?.title??'',{placeholder:'If different from the case name'})}<div class="form-grid">${field('case_publisher','Publisher',prefill?.publisher??'')}${field('case_published','Publication date',prefill?.published??'',{placeholder:'YYYY-MM-DD or unknown'})}</div></div></details>
-   ${evidenceDiscoveryPanel()}<details class="case-optional"><summary>Manual evidence entry (optional)</summary>${aiIntakePanel()}<div class="details-content"><p class="help">Only use this section if automatic reading fails or you prefer manual entry.</p><div id="case-passages">${newCasePassage(0)}</div>${btn('Add another passage','add-case-passage','','small','plus')}</div></details>
+   ${evidenceDiscoveryPanel()}<details class="case-optional"><summary>Manual evidence entry (optional)</summary><div class="details-content"><p class="help">Use this only to enter specific findings manually without AI.</p><div id="case-passages">${newCasePassage(0)}</div>${btn('Add another passage','add-case-passage','','small','plus')}</div></details>
    <p class="help">Zidane's company context and analysis guidelines are applied automatically.</p>${hidden('profile_version',preferredVersion(profiles,'slides-2')?.id)}${hidden('rules_version',preferredVersion(rules,'slide-method-2')?.id)}
    ${formFooter('Save link without AI','Saved in this browser. You can analyze the source later.','plus')}</form>`;
  }else if(type==='add-passage'){
   const record=repo().get('run',id),b=data('baseline',record.data.baseline_id),source=caseId?b.sources[caseId]:null;heading=source?'Analyze source':'Add source';
-  body=`<p>Paste the website you want AI to read. You can also save the link without analysis.</p><form data-form="add-passage" data-next-passage="1">${hidden('run_id',id)}${hidden('revision',record.revision)}${field('case_url','Website or report URL',source?.url??'',{required:true,type:'url',placeholder:'https://…'})}<details class="case-optional"><summary>Source details (optional)</summary>${field('case_source_title','Report title',source?.title??'')}${field('case_publisher','Publisher',source?.publisher??'')}</details>${evidenceDiscoveryPanel(b.campaign)}<details class="case-optional"><summary>Manual evidence entry (optional)</summary>${aiIntakePanel()}<div id="case-passages">${newCasePassage(0)}</div>${btn('Add another finding','add-case-passage','','small','plus')}</details>${formFooter('Save link / manual findings','Source links and any manually entered findings are saved to this case.','plus')}</form>`;
+  body=`<p>Enter the source URL, then paste the article or let AI read the website. You can also save the link without analysis.</p><form data-form="add-passage" data-next-passage="1">${hidden('run_id',id)}${hidden('revision',record.revision)}${field('case_url','Website or report URL',source?.url??'',{required:true,type:'url',placeholder:'https://…'})}<details class="case-optional"><summary>Source details (optional)</summary>${field('case_source_title','Report title',source?.title??'')}${field('case_publisher','Publisher',source?.publisher??'')}</details>${evidenceDiscoveryPanel(b.campaign)}<details class="case-optional"><summary>Manual evidence entry (optional)</summary><div id="case-passages">${newCasePassage(0)}</div>${btn('Add another finding','add-case-passage','','small','plus')}</details>${formFooter('Save link / manual findings','Source links and any manually entered findings are saved to this case.','plus')}</form>`;
  }else if(type==='run'){
   const cases=records('baseline');heading='Start an analysis';body=cases.length?`<p>Choose a case. Your assessment starts with blank decisions.</p><form data-form="new-run">${select('baseline_id','Case',cases.map(r=>[r.id,caseLabel(r)]),caseId??cases[0].id)}${field('name','Analysis name',`${actor} · CTI review`,{required:true})}<p class="hint">Analyst: ${h(actor)}. Names are local workflow labels.</p>${formFooter('Start analysis','The source and company profile are saved with the case.','plus')}</form>`:alert('Freeze a case before starting an analysis.');
  }else if(type==='source'){
@@ -1577,8 +1607,7 @@ document.addEventListener('click',async event=>{
   }
   else if(action==='find-evidence'){try{await findEvidence(target);}catch(error){const status=target.closest('[data-discovery]')?.querySelector('[data-discovery-status]');if(status)status.textContent=discoveryError(error);else throw error;}}
   else if(action==='save-discovered'){await saveDiscovered(target);}
-  else if(action==='ai-read-url'){await analyzeWebsite(target);}
-  else if(action==='ai-extract'){if(websiteBusy)throw Error('Wait for website analysis to finish.');await extractIntoCase(target);}
+  else if(action==='find-pasted-evidence'){try{await findPastedEvidence(target);}catch(error){const status=target.closest('[data-discovery]')?.querySelector('[data-discovery-status]');if(status)status.textContent=discoveryError(error);else throw error;}}
   else if(action==='ai-filter'){await generateAssessmentDraft(target);}
   else if(action==='ai-apply'){applyFilterDraft(target);}
   else if(action==='select-evidence-finding'){const run=ui.runId&&data('run',ui.runId),b=run&&data('baseline',run.baseline_id);if(!b?.candidates.some(c=>c.id===id)||ui.candidateId===id||!allowLeave())return;ui.candidateId=id;ui.assessmentStep=0;ui.evidenceLibraryOpen=false;dirty=false;render();document.querySelector('.evidence-selection')?.scrollIntoView({block:'start',behavior:'smooth'});}
@@ -1629,6 +1658,12 @@ document.addEventListener('click',async event=>{
    if(!allowLeave())return;const current=await storage.load();if(current){envelope=current;state=current.workspace;applyWorkspaceWeights();otherTab=false;dirty=false;render();notify('Loaded the current saved workspace.');}
   }
  }catch(error){notify(error.message,true);}
+});
+document.addEventListener('input',event=>{
+ if(event.target.name==='paste_article_text'){
+  const panel=event.target.closest('[data-discovery]'),count=panel?.querySelector('[data-paste-count]');
+  if(count)count.textContent=event.target.value.length.toLocaleString()+' / '+MAX_PASTED_ARTICLE.toLocaleString()+' characters'+(event.target.value.trim().length>MAX_PASTED_ARTICLE?' — paste a shorter portion':'');
+ }
 });
 document.addEventListener('input',event=>{const form=event.target.closest('form[data-form]');if(form?.dataset.form==='summary'&&event.target.name==='q3')event.target.dataset.edited='true';if(form&&!['assistant','triage-ai','attack-browse'].includes(form.dataset.form)&&!String(event.target.name).startsWith('ai-filter-')&&!['attack-domain','attack-tactic','attack-search','attack-technique','attack-passage'].includes(event.target.name)){dirty=true;updateStorageStatus();}if(form?.dataset.form==='create-case'&&event.target.name==='case_url'){const link=form.querySelector('#case-source-link'),url=event.target.value.trim(),valid=C.validUrl(url);link.hidden=!valid;if(valid)link.href=url;else link.removeAttribute('href');}});
 document.addEventListener('input',event=>{
