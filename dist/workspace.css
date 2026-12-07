@@ -129,3 +129,56 @@ table{font-size:.87rem}thead{background:#f7f7f8}th{font-size:.73rem;color:#686a6
 .ai-technique-suggestion>p{font-size:.86rem;line-height:1.55;margin:8px 0}
 .ai-technique-suggestion details{border-top:1px solid #e3e9ef;margin-top:10px;padding-top:8px;font-size:.83rem}
 @media(max-width:650px){.ai-technique-panel{padding:12px}.ai-technique-suggestion{padding:10px}}
+
+
+/* Source-to-finding library: the compact selected-finding header stays separate
+   from the expandable source inventory. */
+.evidence-library{margin-bottom:12px}
+.evidence-library>details>summary{font-weight:650;color:#215b8a;padding:8px 0}
+.evidence-source-groups{display:grid;gap:10px;padding-top:8px}
+.evidence-source-group,.discovery-source-group{border:1px solid #d6e3ee;border-radius:7px;background:#fff;overflow:hidden}
+.evidence-source-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:13px;flex-wrap:wrap}
+.evidence-source-header>div:first-child{flex:1;min-width:180px}
+.evidence-source-header h3{margin:3px 0 4px;font-size:.95rem;overflow-wrap:anywhere}
+.evidence-source-header p{margin:0;overflow-wrap:anywhere}
+.evidence-source-actions{display:flex;align-items:flex-end;flex-direction:column;gap:5px}
+.evidence-finding-list{border-top:1px solid #dce5ed}
+.evidence-finding-item{display:flex;align-items:center;width:100%;text-align:left;background:#fff;border:0;border-bottom:1px solid #e7edf2;gap:10px;padding:10px 12px;color:#243c54;cursor:pointer}
+.evidence-finding-item:last-child{border-bottom:0}
+.evidence-finding-item:hover,.evidence-finding-item:focus-visible{background:#f0f6fc}
+.evidence-finding-item.current{background:#eaf4fd;box-shadow:inset 3px 0 #3683c2}
+.finding-number{flex:none;font-size:.78rem;font-weight:650;background:#edf2f7;border-radius:4px;color:#365a79;padding:4px 7px}
+.finding-label{flex:1;min-width:0;overflow-wrap:anywhere}
+.finding-label strong,.finding-label small{display:block}
+.finding-label small,.finding-status{font-size:.74rem;color:#64758a}
+.finding-status{flex:none;text-align:right;max-width:110px}
+.evidence-empty{padding:0 13px 12px;margin:0}
+.evidence-selection{padding:14px 16px;margin:0 0 14px;border-color:#c9deef}
+.evidence-selection .section-head{gap:10px}
+.evidence-selection h2{margin:3px 0 4px;font-size:1.05rem;overflow-wrap:anywhere}
+.evidence-selection p{margin:0;overflow-wrap:anywhere}
+.evidence-selection .toolbar{margin:8px 0 0;padding:0}
+.evidence-selection .toolbar .field{flex:1;min-width:0;margin:0}
+.evidence-selection .toolbar select{width:100%}
+.discovery-review{margin-top:14px}
+.discovery-source-group{margin:10px 0}
+.discovery-source-group>p,.discovery-include-source{padding:9px 13px;display:block;margin:0}
+.discovery-include-source{background:#f1f7fc;font-weight:650;font-size:.86rem}
+.discovery-finding{border-top:1px solid #e0e8f0;padding:12px 14px}
+.discovery-finding-heading{display:flex;align-items:flex-start;gap:9px}
+.discovery-finding-heading input{flex:none;margin-top:4px}
+.discovery-finding-heading span{min-width:0;overflow-wrap:anywhere}
+.discovery-finding-heading strong,.discovery-finding-heading small{display:block}
+.discovery-finding-heading small{font-size:.75rem;color:#687d91}
+.discovery-pair{margin:9px 0 0 24px}
+.discovery-pair p{margin:3px 0 8px;font-size:.87rem;overflow-wrap:anywhere}
+.discovery-pair details{background:#f4f8fc;border:1px solid #e1e9f2;border-radius:5px;padding:7px 10px;font-size:.82rem}
+.discovery-pair blockquote{margin:8px 0 2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.connection-ai-panel{margin:12px 0 16px;min-width:0}
+.connection-ai-result{border-top:1px solid #d9e5ee;margin-top:12px;padding-top:12px;overflow-wrap:anywhere}
+.connection-ai-result h4{margin:15px 0 5px;color:#254b71;font-size:.91rem}
+.connection-ai-result p{margin:6px 0 10px}
+.connection-evidence,.connection-profile-list>div{background:#fff;border:1px solid #dbe5ee;border-radius:6px;padding:11px;margin:8px 0}
+.connection-evidence blockquote{font-size:.84rem;border-left:3px solid #7fb3db;padding:6px 9px;margin:7px 0 0;background:#f4f8fc}
+.connection-profile-list .row{flex-wrap:wrap;gap:6px}
+@media(max-width:650px){.finding-status{max-width:80px}.evidence-source-actions{align-items:flex-start}.evidence-selection{padding:11px}.discovery-pair{margin-left:0}}
