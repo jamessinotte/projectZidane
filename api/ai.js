@@ -11,7 +11,7 @@ const enumStr = values => ({type:'string',enum:values});
 const assessmentFields = ['evidence_reason','required_access','connection_reason','zidane_pathway','targetable_function','consequence','next_step','solution_specifics','defensive_requirement','intelligence_requirement','assumptions','unknowns','evidence_confidence_reason','relevance_confidence_reason','decision_reason'];
 const schemas = {
  ask: objectSchema({answer:str}),
- synthesis: objectSchema({overview:str,insights:{type:'array',items:objectSchema({text:str,evidence_ids:{type:'array',items:str}})},actions:{type:'array',items:objectSchema({text:str,evidence_ids:{type:'array',items:str}})},uncertainties:{type:'array',items:str}}),
+ synthesis: objectSchema({overview:str,insights:{type:'array',items:objectSchema({text:str,evidence_ids:{type:'array',items:str}})},actions:{type:'array',items:objectSchema({stage:enumStr(['now','next','later']),text:str,why:str,evidence_ids:{type:'array',items:str}})},uncertainties:{type:'array',items:str}}),
  extract: objectSchema({passages:{type:'array',items:objectSchema({title:str,quote:str,observation:str})}}),
  triage: objectSchema({...Object.fromEntries(assessmentFields.map(k=>[k,str])),relevance:enumStr(['directly relevant','strongly analogous','generally instructive','background']),evidence_level:enumStr(['low','medium','high']),relevance_level:enumStr(['low','medium','high']),suggested_decision:enumStr(['retain','defer','exclude']),profile_asset_ids:{type:'array',items:str}})
 };
