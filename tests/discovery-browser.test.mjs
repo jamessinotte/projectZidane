@@ -165,6 +165,7 @@ test('Browser: paste an entire article before any website request, resume partia
   let form=create('Pasted case',url),input=form.querySelector('[name=paste_article_text]');
   assert.ok(input);assert.equal(input.closest('details'),null);assert.equal(sourceCalls,0);
   click(form,'find-pasted-evidence');
+  await waitFor(()=>/at least 40 characters/.test(form.querySelector('[data-discovery-status]').textContent),'empty pasted article validation');
   assert.match(form.querySelector('[data-discovery-status]').textContent,/at least 40 characters/);
   assert.equal(calls,0);
   input.value=article;input.dispatchEvent(new window.Event('input',{bubbles:true}));
@@ -183,6 +184,7 @@ test('Browser: paste an entire article before any website request, resume partia
   assert.match(form.querySelector('[data-discovery-status]').textContent,/Read 2 of 2 pasted section/);
   assert.doesNotMatch(form.querySelector('[data-discovery-results]').textContent,/Fabricated quotation/);
   click(form,'find-pasted-evidence');
+  await waitFor(()=>/already been analyzed/.test(form.querySelector('[data-discovery-status]').textContent),'duplicate article validation');
   assert.match(form.querySelector('[data-discovery-status]').textContent,/already been analyzed/);
   assert.equal(calls,3);
   click(form,'save-discovered');
