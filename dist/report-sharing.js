@@ -74,7 +74,7 @@ export async function mergeSupportingFiles(repo,file,actor){
  return {cases:file.cases.length,analyses:file.analyses.length};
 }
 export function archiveReports(state){return Array.isArray(state.combined_reports)?state.combined_reports:[];}
-export async function validateArchive(state){const archive=archiveReports(state);ensure(archive.length<=250,'Too many saved reports in this backup.');const seen=new Set();for(const file of archive){ensure(file.schema===COMBINED_SCHEMA&&!seen.has(file.id),'Invalid or duplicate combined report.');await validateShareFile(file);seen.add(file.id);}return true;}
+export async function validateArchive(state){ensure(state.combined_reports===undefined||Array.isArray(state.combined_reports),'Invalid saved reports in backup.');const archive=archiveReports(state);ensure(archive.length<=250,'Too many saved reports in this backup.');const seen=new Set();for(const file of archive){ensure(file.schema===COMBINED_SCHEMA&&!seen.has(file.id),'Invalid or duplicate combined report.');await validateShareFile(file);seen.add(file.id);}return true;}
 export async function addArchivedReport(state,file){
  await validateShareFile(file);ensure(file.schema===COMBINED_SCHEMA,'Not a combined assessment.');
  const archive=archiveReports(state),existing=archive.find(x=>x.id===file.id);
