@@ -274,3 +274,23 @@ table{font-size:.87rem}thead{background:#f7f7f8}th{font-size:.73rem;color:#686a6
 .attack-summary-ai p{margin:0;flex:1;min-width:140px}
 .attack-saved-summary{white-space:pre-wrap}
 @media(max-width:650px){.recorded-technique-header{align-items:flex-start}.attack-summary-ai{align-items:flex-start;flex-direction:column}}
+
+
+/* Full-article intake: the paste path is immediately visible and independent of the website reader. */
+.article-input-card{border:1px solid #b9d6ed;border-radius:9px;background:#f5faff;padding:15px;margin:14px 0}
+.article-input-heading{display:flex;align-items:flex-start;gap:12px;margin-bottom:12px}
+.article-input-icon{display:grid;place-items:center;width:36px;height:36px;flex:none;border:1px solid #c6def3;background:#e8f3fc;border-radius:8px;color:#246597}
+.article-input-icon svg{width:21px;height:21px}
+.article-input-heading h4,.article-url-card h4{margin:0 0 4px;font-size:.98rem;color:#254b6d}
+.article-input-heading p,.article-url-card p{margin:0;font-size:.83rem}
+.article-input-card .field{margin:10px 0}
+.article-input-card textarea{width:100%;min-height:185px;resize:vertical;box-sizing:border-box;line-height:1.65;background:#fff}
+.article-text-count{text-align:right;margin:4px 0 0}
+.article-input-card .button-row{margin-top:12px}
+.paste-location{margin:7px 0;font-size:.82rem}
+.article-intake-or{display:flex;align-items:center;gap:12px;color:#708090;font-size:.75rem;font-weight:600;margin:14px 0}
+.article-intake-or:before,.article-intake-or:after{content:'';height:1px;background:#e0e8ef;flex:1}
+.article-url-card{border:1px solid #dce5ed;border-radius:8px;padding:13px;background:#fff}
+.article-url-card .button-row{margin-top:10px}
+.discovery-intake>[data-discovery-status]{margin:12px 0;color:#254e71;font-weight:600;overflow-wrap:anywhere}
+@media(max-width:650px){.article-input-card{padding:10px}.article-input-heading{gap:8px}.article-input-card textarea{min-height:160px}.article-input-card .button-row>.btn{width:100%;justify-content:center}.article-url-card .button-row{flex-wrap:wrap}}
