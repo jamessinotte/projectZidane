@@ -11,13 +11,13 @@ Project Zidane helps analysts decide which cyber threat intelligence deserves li
 ### 1. Add a report and collect evidence
 
 1. Select **Add a report**. Enter the campaign or case name and paste a public report URL.
-2. Select **Find evidence with AI** to read the linked report, or **Search this entire site** to discover relevant pages on that website. Search stays scoped to the supplied host, not the unrestricted web.
+2. Paste the entire article in the visible **Paste the entire article** box and click **Analyze pasted article**, or select **Find evidence with AI** to read the linked website. Use **Search this entire site** to discover relevant pages on the supplied host. No automatic reading attempt is required before pasting.
 3. Review the extracted findings by source. Expand **Original source quotation** and compare the text with its summary; check the source itself for context.
 4. Select the source reports and findings to keep and click **Save evidence & continue**. Each finding records the original source, quotation, location and plain-language observation.
 
 Use **Add evidence** or **Find more evidence** on a saved source to extend a draft case. New evidence creates a new frozen input snapshot without rewriting earlier snapshots or completed runs.
 
-**Fallback:** Automatic reading supports readable HTML and plain text, not PDFs or every JavaScript-rendered/login-required site. For blocked pages or PDF advisories, open the source yourself, expand **Manual evidence entry (optional)** and paste the exact quotation, location and observation, or use pasted-text AI extraction. You can also save the link without AI. Partial coverage, an empty search and unavailable content are limitations, not evidence of absence.
+**Fallback:** Automatic reading supports readable HTML and plain text, not PDFs or every JavaScript-rendered/login-required site. For blocked pages or PDF advisories, open the source yourself, copy the entire article text into the visible box and select **Analyze pasted article**. Up to 27,000 characters per submission are split into bounded sections automatically. Successful sections are preserved if a later section fails; retry continues the remaining sections. Manual evidence entry is still available for specific findings. You can also save the link without AI. Partial coverage, an empty search and unavailable content are limitations, not evidence of absence.
 
 ### 2. Analyze reports → Evidence
 
