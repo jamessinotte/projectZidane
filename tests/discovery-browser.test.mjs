@@ -238,3 +238,44 @@ test('Browser: both AI input options stay available and same-source extraction p
   errorFree();assert.match(document.querySelector('.evidence-box').textContent,/improved defensive monitoring/);
  }finally{dom.window.close();}
 });
+
+test('Browser: one AI click fills all four sections for the current finding; review confirmation protects saving',async()=>{
+ const dom=browser();let triageCalls=0;
+ globalThis.fetch=async(path,opts={})=>{
+  if(String(path).endsWith('/seed.json'))return response(seed);
+  const body=JSON.parse(opts.body);
+  if(path==='/api/source')return response(doc(body.url,[{text:quote,location:'Section 1'},{text:secondQuote,location:'Section 2'}]));
+  if(path==='/api/ai'&&body.task==='extract')return response(extracted(body.report));
+  if(path==='/api/ai'&&body.task==='triage'){
+   triageCalls++;
+   assert.equal(body.baseline.candidates.length,1);
+   const candidate=body.baseline.candidates[0];assert.equal(body.candidateId,candidate.id);
+   const asset=body.baseline.profile.assets.find(a=>a.status==='confirmed');
+   return response({model:'test-fixture',draft:{suggested_evidence_status:'supports',supporting_quote:candidate.quote,suggested_connection_status:'unknown',suggested_essential_unknowns:true,evidence_reason:'The quotation supports the observation.',required_access:'Unknown from this passage.',relevance:'generally instructive',connection_reason:'A conditional lesson for the documented profile.',zidane_pathway:'A hypothetical connection; verify whether comparable accounts exist.',targetable_function:'Account administration',consequence:'Possible disruption if relevant accounts exist.',next_step:'Check whether comparable accounts exist.',solution_specifics:'Inventory approved account access.',defensive_requirement:'Review access controls.',intelligence_requirement:'Confirm account architecture.',assumptions:'Comparable accounts may exist.',unknowns:'The actual account architecture is unknown.',evidence_level:'medium',evidence_confidence_reason:'The quotation supports the observation.',relevance_level:'low',relevance_confidence_reason:'The actual company architecture is unconfirmed.',profile_asset_ids:[asset.id],suggested_decision:'defer',decision_reason:'Confirm the relevant company details first.'}});
+  }
+  throw Error('Unexpected request '+path);
+ };
+ try{
+  await import('../dist/app.js?all-four-ai');await waitFor(()=>document.querySelector('[data-action=create-case]'));
+  let form=create('Four-step AI',url);click(form,'find-evidence');
+  await waitFor(()=>form.querySelectorAll('[data-discovery-finding]').length===2,'source findings');
+  click(form,'save-discovered');await waitFor(()=>document.querySelector('form[data-form=assessment]'),'assessment form');
+  const current=document.querySelector('form[data-form=assessment]'),id=current.elements.candidate_id.value;
+  const button=document.querySelector('[data-action=ai-filter]');assert.match(button.textContent,/Fill all 4 sections with AI/);button.click();
+  await waitFor(()=>current.dataset.aiAssessmentDraft==='true','all four sections filled');
+  assert.equal(triageCalls,1);assert.equal(current.elements.evidence_status.value,'supports');assert.match(current.elements.evidence_reason.value,/quotation supports/);
+  assert.equal(current.elements.connection_status.value,'unknown');assert.match(current.elements.connection_reason.value,/conditional lesson/);
+  assert.match(current.elements.next_step.value,/Check whether/);assert.match(current.elements.consequence.value,/Possible disruption/);
+  assert.equal(current.elements.analyst_decision.value,'defer');assert.match(current.elements.decision_reason.value,/Confirm the relevant/);
+  assert.match(document.querySelector('[data-ai-filter-result]').textContent,/All 4 sections filled/);
+  document.querySelector('[data-action=ai-review-decision]').click();
+  assert.equal(current.querySelector('[data-step-panel="3"]').hidden,false);
+  let confirmations=0;window.confirm=message=>{confirmations++;assert.match(message,/reviewed all four AI-filled sections/);return false;};
+  submit(current);assert.equal(confirmations,1);assert.ok(current.isConnected);
+  window.confirm=()=>true;submit(current);
+  await waitFor(()=>{const f=document.querySelector('form[data-form=assessment]');return f&&f.elements.candidate_id.value!==id;},'next finding');
+  const next=document.querySelector('form[data-form=assessment]');
+  assert.equal(next.elements.evidence_status.value,'unchecked');assert.equal(next.elements.analyst_decision.value,'');
+  assert.equal(triageCalls,1);errorFree();
+ }finally{dom.window.close();}
+});

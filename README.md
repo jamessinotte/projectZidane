@@ -21,6 +21,8 @@ Use **Add evidence** or **Find more evidence** on a saved source to extend a dra
 
 ### 2. Analyze reports → Evidence
 
+Select **Fill all 4 sections with AI** to fill the current finding's source check, connection, impact and proposed decision in one action. Review or edit the fields, then confirm before saving. Existing mappings and MISP attributes are preserved.
+
 Select one finding at a time with the source-grouped selector, Previous or Next. The same original quotation and observation stay attached throughout the assessment.
 
 Use **Draft with AI → Fill assessment for review** to prefill a proposed assessment. AI does not mark evidence as verified or choose your final decision. Review the four steps:

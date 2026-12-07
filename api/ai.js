@@ -19,7 +19,7 @@ const schemas = {
  techniques: objectSchema({suggestions:{type:'array',items:objectSchema({passage_id:str,id:str,domain:enumStr(['enterprise-attack','ics-attack','mobile-attack']),evidence_quote:str,reason:str})}}),
  synthesis: objectSchema({overview:str,insights:{type:'array',items:objectSchema({text:str,evidence_ids:{type:'array',items:str}})},actions:{type:'array',items:objectSchema({stage:enumStr(['now','next','later']),text:str,why:str,evidence_ids:{type:'array',items:str}})},uncertainties:{type:'array',items:str}}),
  extract: objectSchema({passages:{type:'array',items:objectSchema({title:str,quote:str,observation:str})}}),
- triage: objectSchema({...Object.fromEntries(assessmentFields.map(k=>[k,str])),relevance:enumStr(['directly relevant','strongly analogous','generally instructive','background']),evidence_level:enumStr(['low','medium','high']),relevance_level:enumStr(['low','medium','high']),suggested_decision:enumStr(['retain','defer','exclude']),profile_asset_ids:{type:'array',items:str}})
+ triage: objectSchema({...Object.fromEntries(assessmentFields.map(k=>[k,str])),suggested_evidence_status:enumStr(['unchecked','supports','unclear','unsupported']),supporting_quote:str,suggested_connection_status:enumStr(['unknown','established','analogous','none']),suggested_essential_unknowns:{type:'boolean'},relevance:enumStr(['directly relevant','strongly analogous','generally instructive','background']),evidence_level:enumStr(['low','medium','high']),relevance_level:enumStr(['low','medium','high']),suggested_decision:enumStr(['retain','defer','exclude']),profile_asset_ids:{type:'array',items:str}})
 };
 let usage={minute:0,minuteCount:0,hour:0,hourCount:0,clients:new Map()};
 // Prefer the newly configured production secret, retaining compatibility with older deployments.
@@ -122,7 +122,7 @@ export default async function handler(req,res){
   if(result.status!=='completed')return res.status(502).json({error:'OpenAI did not complete the structured response. Try a shorter passage.'});
   const raw=(result.output||[]).flatMap(item=>item.type==='message'?item.content||[]:[]).filter(item=>item.type==='output_text').map(item=>item.text).join('');
   if(!raw)return res.status(502).json({error:'No usable draft was returned.'});
-  const draft=body.task==='extract'?parseExtractedPassages(raw,body.report,body.location):body.task==='triage'?parseTriageDraft(raw,baseline):body.task==='techniques'?parseTechniqueDraft(raw,body.passages):body.task==='connection'?parseConnectionDraft(raw,body.baseline,body.candidateId,body.evidenceStatus):body.task==='section'?parseSectionDraft(raw,body.input):JSON.parse(raw);
+  const draft=body.task==='extract'?parseExtractedPassages(raw,body.report,body.location):body.task==='triage'?parseTriageDraft(raw,baseline,candidate):body.task==='techniques'?parseTechniqueDraft(raw,body.passages):body.task==='connection'?parseConnectionDraft(raw,body.baseline,body.candidateId,body.evidenceStatus):body.task==='section'?parseSectionDraft(raw,body.input):JSON.parse(raw);
   if(body.task==='synthesis')validateSynthesis(draft,body.assessment);
    if(body.task==='ask'&&(typeof draft.answer!=='string'||!draft.answer.trim()))throw Error('Empty assistant draft');
   return res.status(200).json({draft,model:MODEL});

@@ -302,7 +302,7 @@ function guidePage(embedded=false){return `${embedded?'':head('User manual','Pro
  <section class="guide-lead"><div class="guide-kicker">THE PROJECT</div><h2>Decide which intelligence deserves Zidane's attention</h2><p>Zidane is a fictional transportable microreactor program. The team evaluates public cyber threat reports, decides which findings deserve limited analyst time, and identifies practical defensive questions. AI drafts the analysis; an analyst verifies the evidence and makes the decision.</p></section>
  <section class="panel guide-section"><h2>Start here: the AI-assisted workflow</h2><div class="guide-steps">
  <div><span>1</span><div><h3>Add a report</h3><p>Enter the campaign name and public article URL. Paste the entire article into the visible text box and click <strong>Analyze pasted article</strong>, or click <strong>Analyze website with AI</strong> to read the URL automatically. To discover related pages on the same website, use <strong>Search this entire site</strong>.</p><p>Open the original quotations, keep the useful findings checked, then click <strong>Save evidence &amp; continue</strong>. Each finding keeps its source, location, exact quotation and plain-language summary.</p></div></div>
- <div><span>2</span><div><h3>Review each finding in Evidence</h3><p>Use the source-grouped finding selector or Previous/Next. Click <strong>Draft with AI</strong>, then <strong>Fill assessment for review</strong> to prefill suggested analysis. Work through the four steps below, verify the draft and save your decision.</p></div></div>
+ <div><span>2</span><div><h3>Review each finding in Evidence</h3><p>Use the source-grouped finding selector or Previous/Next. Click <strong>Fill all 4 sections with AI</strong> to populate the current finding in one action. Review or edit the source check, connection, impact and suggested decision, then confirm your judgment when saving.</p></div></div>
  <div><span>3</span><div><h3>Complete the case overview</h3><p>Open <strong>Case overview</strong>, choose the evidence to use and click <strong>Generate AI answers</strong>. Review all three answers and their supporting passages, select <strong>Fill answers for review</strong>, edit as needed and save. Describe the reported incident, affected targets and behaviors—not a Zidane incident.</p></div></div>
  <div><span>4</span><div><h3>Review attack methods</h3><p>Open <strong>Attack methods</strong>. Techniques already saved in Evidence appear here, grouped by MITRE ATT&amp;CK ID. Use <strong>Find techniques with AI</strong> to identify additional mappings. Review the supporting quotation and reason, then add only the techniques you agree with. Expand <strong>Add a technique manually</strong> when needed.</p><p>Click <strong>Draft summary with AI</strong> to fill the editable methods answer using saved evidence. Review it and select <strong>Save &amp; continue to Zidane relevance</strong>. Do not enter separate copies of the same evidence.</p></div></div>
  <div><span>5</span><div><h3>Explain Zidane relevance</h3><p>Use <strong>Generate AI answers</strong> in <strong>Zidane relevance</strong>. Review the three suggested answers about potentially affected functions, defensive checks, and confidence or missing information. Fill the answer fields, edit and save. Treat unconfirmed company details as assumptions.</p></div></div>
@@ -313,7 +313,7 @@ function guidePage(embedded=false){return `${embedded?'':head('User manual','Pro
  <div><dt>Connect to Zidane</dt><dd>Click <strong>Analyze connection with AI</strong>, review the suggested profile links and uncertainties, then <strong>Fill connection fields</strong>. Confirm or correct the connection status yourself. Select the relevant company profile entries.</dd></div>
  <div><dt>Impact &amp; action</dt><dd>Explain the conditional impact on a Zidane function and propose a useful defensive check or information requirement. Never assume the fictional company has the reported system or vulnerability.</dd></div>
  <div><dt>Decide</dt><dd>Choose Retain, Defer or Exclude with a reason. Expand confidence and unknowns when needed. The Retain requirements checklist shows missing information. Save the decision to continue through the findings. Optional ATT&amp;CK and MISP fields remain under expandable technical details.</dd></div>
- </dl><p class="small">An AI draft does not confirm evidence, establish a company connection, or choose the final decision. Review before saving. Saving progress preserves entered work; it does not independently verify it.</p></section>
+ </dl><p class="small">AI proposes answers and dropdown choices, including a suggested decision. It does not verify evidence or establish company facts. Confirm your review before saving the AI-filled assessment; the retention requirements still apply.</p></section>
  <section class="panel guide-section"><h2>Prioritize reports and combine campaigns</h2><dl class="guide-definitions">
  <div><dt>Intelligence dashboard</dt><dd>Review the ranked reports and next review batch. Use Rate source for reliability and credibility, set review capacity, and adjust review priority weights if appropriate. The conceptual 100-point score ranks analyst work—not attack severity, probability or mitigation spending.</dd></div>
  <div><dt>Retain / Defer / Exclude</dt><dd>Retain supported, useful intelligence; defer when more information is necessary; exclude unsupported or irrelevant findings with a reason. A general lesson may be retained with clear assumptions when the saved guidelines permit it. Report-level exclusion requires complete coverage and independent exclusion of all passages.</dd></div>
@@ -1272,13 +1272,12 @@ async function saveDiscovered(target){
 
 function aiReviewPanel(record,b,c){
  const key=record.id+'|'+c.id,entry=aiDrafts.get(key);
- return '<section class="ai-review-card" data-ai-review data-run="'+h(record.id)+'" data-candidate="'+h(c.id)+'"><div class="assessment-ai-bar"><div><strong>Want a head start?</strong><p class="small">AI can draft the assessment for you to review.</p></div>'+btn('Draft with AI','ai-filter','','primary','compass')+'</div><details><summary>AI settings</summary>'+filterEngineFields()+'</details><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><div data-ai-filter-result>'+(entry&&entry.fingerprint===b.fingerprint?aiDraftHtml(entry.draft,b,entry.model):'')+'</div></section>';
+ const available=entry&&entry.fingerprint===b.fingerprint&&entry.revision===record.revision;
+ return '<section class="ai-review-card" data-ai-review data-run="'+h(record.id)+'" data-candidate="'+h(c.id)+'"><div class="assessment-ai-bar"><div><strong>Complete this finding with AI</strong><p class="small">One click drafts all four sections. Review and edit before saving.</p></div>'+btn('Fill all 4 sections with AI','ai-filter','','primary','compass')+'</div><details><summary>AI settings</summary>'+filterEngineFields()+'</details><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><div data-ai-filter-result>'+(available?aiDraftHtml(entry.draft,b,entry.model):'')+'</div></section>';
 }
-
-function aiDraftHtml(d,b,model){
- const rows=[['What the report supports',d.evidence_reason],['Possible relevance to Zidane',d.connection_reason],['Potential impact',d.consequence],['Recommended action',d.next_step],['Specific checks',d.solution_specifics],['Unknowns and assumptions',[d.unknowns,d.assumptions].filter(Boolean).join(' ')],['Suggested decision',d.decision_reason]];
- const assets=d.profile_asset_ids.map(id=>b.profile.assets.find(a=>a.id===id)).filter(Boolean);
- return '<div class="ai-filter-draft"><h3>AI draft — '+h(title(d.suggested_decision))+'</h3><p class="small">'+h(model)+' · Not verified or saved</p><dl class="guide-definitions">'+rows.filter(([,v])=>v).map(([label,value])=>'<div><dt>'+h(label)+'</dt><dd>'+h(value)+'</dd></div>').join('')+'</dl><p class="small">Relevant company context: '+h(assets.map(a=>a.name+' ('+a.status+')').join(', ')||'No specific profile entries identified')+'. Confidence in evidence: '+h(d.evidence_level)+'; relevance: '+h(d.relevance_level)+'.</p><div class="button-row">'+btn('Fill assessment for review','ai-apply','','primary','arrow')+'</div><p class="help">Check the draft before saving. AI does not verify evidence or choose your final decision.</p></div>';
+function aiDraftHtml(d,b,model,applied=false){
+ if(applied)return '<div class="full-assessment-filled"><strong>'+icon('check')+' All 4 sections filled</strong><p class="small">AI draft · not verified or saved. Review the answers and proposed decision; then save.</p><div class="button-row">'+btn('Review decision','ai-review-decision','','small','arrow')+'</div></div>';
+ return '<div class="full-assessment-filled"><strong>Draft ready</strong><p class="small">Your current form was not changed. Fill all four sections when ready.</p>'+btn('Apply AI draft','ai-apply','','primary','arrow')+'</div>';
 }
 
 async function requestFilter(task,payload,panel){
@@ -1300,7 +1299,7 @@ async function requestFilter(task,payload,panel){
   }
   const messages=task==='extract'?extractMessages(payload.report,payload.location):triageMessages(payload.baseline,payload.baseline.candidates.find(c=>c.id===payload.candidateId));
   setStatus('Preparing on-device model…');
-  const raw=await assistant.askMessages({messages,model:engine,maxTokens:1100,onProgress:r=>setStatus(r.text||'Running local model…')});
+  const raw=await assistant.askMessages({messages,model:engine,maxTokens:1900,onProgress:r=>setStatus(r.text||'Running local model…')});
   return {draft:task==='extract'?parseExtractedPassages(raw,payload.report,payload.location):parseTriageDraft(raw,payload.baseline),model:engine};
  }catch(error){setStatus(error.message);throw error;}finally{filterBusy=false;buttons.forEach(b=>b.disabled=false);}
 }
@@ -1323,31 +1322,55 @@ let websiteBusy=false;
 
 async function generateAssessmentDraft(target){
  const panel=target.closest('[data-ai-review]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id),candidate=b.candidates.find(c=>c.id===panel.dataset.candidate);
- if(!candidate||record.data.status!=='draft')throw Error('Choose a draft passage.');
+ const form=panel.closest('.assessment-panel')?.querySelector('form[data-form="assessment"]');
+ if(!candidate||!form||record.data.status!=='draft'||form.elements.candidate_id.value!==candidate.id)throw Error('Choose a draft passage.');
+ if((dirty||record.data.assessments[candidate.id])&&!window.confirm('Replace the assessment answers for this finding with an AI draft? Existing ATT&CK mappings, MISP attributes and notes are preserved. Nothing is saved yet.'))return;
+ const initial=JSON.stringify(serializeAssessment(form));
  const baseline={campaign:b.campaign,profile:b.profile,ruleset:b.ruleset,sources:{[candidate.source_id]:b.sources[candidate.source_id]},candidates:[candidate]};
  const result=await requestFilter('triage',{baseline,candidateId:candidate.id},panel);
- const d=parseTriageDraft(JSON.stringify(result.draft),baseline);
- aiDrafts.set(record.id+'|'+candidate.id,{draft:d,model:result.model,fingerprint:b.fingerprint});
- if(panel.isConnected){panel.querySelector('[data-ai-filter-result]').innerHTML=aiDraftHtml(d,b,result.model);panel.querySelector('[data-ai-filter-status]').textContent='Draft ready. Review it before using it.';}
+ const d=parseTriageDraft(JSON.stringify(result.draft),baseline,candidate);
+ const entry={draft:d,model:result.model,fingerprint:b.fingerprint,revision:record.revision};
+ aiDrafts.set(record.id+'|'+candidate.id,entry);
+ if(!panel.isConnected)return;
+ if(repo().get('run',record.id).revision!==record.revision){panel.querySelector('[data-ai-filter-status]').textContent='The case changed. Generate a fresh draft.';return;}
+ if(form.isConnected&&initial===JSON.stringify(serializeAssessment(form))){
+  fillAssessmentDraft(panel,form,record,b,candidate,entry);
+ }else{
+  panel.querySelector('[data-ai-filter-result]').innerHTML=aiDraftHtml(d,b,result.model);
+  panel.querySelector('[data-ai-filter-status]').textContent='Your form changed while AI was working. Apply the draft only if you want to replace those answers.';
+ }
 }
-
-function applyFilterDraft(target){
- const panel=target.closest('[data-ai-review]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id);
- const entry=aiDrafts.get(record.id+'|'+panel.dataset.candidate),form=document.querySelector('form[data-form="assessment"]');
- if(!entry||entry.fingerprint!==b.fingerprint||!form||form.querySelector('[name="candidate_id"]').value!==panel.dataset.candidate)throw Error('The case changed. Generate a fresh draft.');
- if((dirty||record.data.assessments[panel.dataset.candidate])&&!window.confirm('Replace assessment fields with this AI draft? Your existing text and verification choices may change. Nothing is saved until you save the assessment.'))return;
+function fillAssessmentDraft(panel,form,record,b,candidate,entry){
  const d=entry.draft;
  const fields=['evidence_reason','required_access','connection_reason','zidane_pathway','targetable_function','consequence','next_step','solution_specifics','defensive_requirement','intelligence_requirement','assumptions','unknowns','evidence_confidence_reason','relevance_confidence_reason','relevance','evidence_level','relevance_level'];
- for(const key of fields){const el=form.querySelector('[name="'+key+'"]');if(el&&d[key])el.value=d[key];}
+ for(const key of fields){const el=form.elements.namedItem(key);if(el)el.value=d[key]??'';}
  for(const el of form.querySelectorAll('[name="profile_asset_ids"]'))el.checked=d.profile_asset_ids.includes(el.value);
- form.querySelector('[name="evidence_status"]').value='unchecked';
- form.querySelector('[name="connection_status"]').value='unknown';
- form.querySelector('[name="essential_unknowns"]').checked=true;
- const choice=form.querySelector('[name="analyst_decision"]');if(choice)choice.value='';
- const reason=form.querySelector('[name="decision_reason"]');if(reason)reason.value='';
- const notes=form.querySelector('[name="notes"]');if(notes&&!notes.value.includes('AI-assisted draft'))notes.value=[notes.value,'AI-assisted draft ('+entry.model+'); independently verify source, company connection and decision.'].filter(Boolean).join('\n');
- const details=form.closest('details');if(details)details.open=true;
- showAssessmentStep(form,0);dirty=true;updateStorageStatus();form.scrollIntoView({block:'start',behavior:'smooth'});notify('AI draft filled in. Verify the evidence and work through the remaining steps before saving.');
+ form.elements.evidence_status.value=d.suggested_evidence_status;
+ form.elements.connection_status.value=d.suggested_connection_status;
+ form.elements.essential_unknowns.checked=d.suggested_essential_unknowns;
+ const choice=form.elements.analyst_decision,reason=form.elements.decision_reason;
+ if(choice)choice.value=d.suggested_decision;
+ if(reason)reason.value=d.decision_reason;
+ // The saved project rubric is authoritative. A draft may suggest retain only
+ // if the required fields are present; do not relax the existing retention gate.
+ if(choice?.value==='retain'){
+  const issues=C.retentionIssues(candidate,serializeAssessment(form),b.profile,b.sources,b.ruleset.require_translation_fields??false,b.ruleset);
+  if(issues.length){choice.value='defer';if(reason)reason.value='Defer until the remaining retention requirements are addressed: '+issues.join(' ');}
+ }
+ const notes=form.elements.notes;
+ if(notes&&!notes.value.includes('AI-assisted draft'))notes.value=[notes.value,'AI-assisted draft ('+entry.model+'); analyst review required before saving.'].filter(Boolean).join('\n');
+ form.dataset.aiAssessmentDraft='true';
+ panel.querySelector('[data-ai-filter-result]').innerHTML=aiDraftHtml(d,b,entry.model,true);
+ panel.querySelector('[data-ai-filter-status]').textContent='';
+ showAssessmentStep(form,0);dirty=true;updateStorageStatus();
+}
+function applyFilterDraft(target){
+ const panel=target.closest('[data-ai-review]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id);
+ const entry=aiDrafts.get(record.id+'|'+panel.dataset.candidate),form=panel.closest('.assessment-panel')?.querySelector('form[data-form="assessment"]');
+ const candidate=b.candidates.find(c=>c.id===panel.dataset.candidate);
+ if(!entry||entry.fingerprint!==b.fingerprint||entry.revision!==record.revision||!candidate||!form||record.data.status!=='draft'||form.elements.candidate_id.value!==candidate.id)throw Error('The case changed. Generate a fresh draft.');
+ if((dirty||record.data.assessments[candidate.id])&&!window.confirm('Replace the current assessment answers with this AI draft? Nothing is saved yet.'))return;
+ fillAssessmentDraft(panel,form,record,b,candidate,entry);
 }
 
 function newCasePassage(index) {
@@ -1568,7 +1591,7 @@ document.addEventListener('submit',async event=>{
   },'Evidence draft saved. Freeze a new case to use this version.');
   else if(kind==='freeze')await commit(async r=>{if(!values.campaign||!r.list('candidate').some(c=>c.data.campaign===values.campaign))throw new Error('Choose a campaign with prepared evidence.');const b=await C.freezeCase(r,values.campaign.trim(),values.name,values.profile_version,values.rules_version,actor);return C.createRun(r,b.id,`${b.data.name} · CTI review`,actor);},'Case created from the saved evidence. Start your analysis.',result=>{ui.runId=result.id;ui.candidateId=null;ui.analysisTab='assessment';ui.assessmentStep=0;ui.page='analysis';location.hash='/analysis';});
   else if(kind==='new-run')await commit(r=>C.createRun(r,values.baseline_id,values.name,actor),'Independent run created with blank judgments.',result=>{ui.runId=result.id;ui.candidateId=null;ui.analysisTab='about';ui.assessmentStep=0;ui.page='analysis';location.hash='/analysis';});
-  else if(kind==='assessment'){const a=serializeAssessment(form),advance=ui.assessmentStep===3;await commit(r=>C.saveAssessment(r,values.run_id,values.candidate_id,a,actor,revision),'Assessment saved and evaluated against the case guidelines.',result=>{if(!advance)return;const run=result.data,b=data('baseline',run.baseline_id);if(caseProgress(b,run).pending.some(c=>c.id===values.candidate_id))return;const next=nextCaseStep(b,run);ui.analysisTab=next.tab;ui.candidateId=next.candidate??null;ui.assessmentStep=0;});}
+  else if(kind==='assessment'){const a=serializeAssessment(form),advance=ui.assessmentStep===3;if(form.dataset.aiAssessmentDraft==='true'&&!window.confirm('Have you reviewed all four AI-filled sections, checked the source quotation and Zidane context, and confirmed the proposed decision or corrected it? Save these as your analyst judgment?'))return;await commit(r=>C.saveAssessment(r,values.run_id,values.candidate_id,a,actor,revision),'Assessment saved and evaluated against the case guidelines.',result=>{if(!advance)return;const run=result.data,b=data('baseline',run.baseline_id);if(caseProgress(b,run).pending.some(c=>c.id===values.candidate_id))return;const next=nextCaseStep(b,run);ui.analysisTab=next.tab;ui.candidateId=next.candidate??null;ui.assessmentStep=0;});}
   else if(kind==='summary'){const tab=ui.analysisTab;await commit(r=>C.saveSummary(r,values.run_id,Object.fromEntries(Array.from({length:7},(_,i)=>[String(i),values[`q${i}`]??repo().get('run',values.run_id).data.summary[String(i)]??''])),actor,revision),'Case answers saved.',result=>{const ids=tab==='attack'?[3]:tab==='zidane-summary'?[4,5,6]:[0,1,2];if(ids.every(i=>result.data.summary[String(i)]?.trim()))ui.analysisTab=tab==='attack'?'zidane-summary':tab==='zidane-summary'?'report':'attack';});}
   else if(kind==='complete')await commit(r=>C.completeRun(r,values.run_id,Number(values.elapsed_minutes),actor,revision),'Analysis finished. Share it with a different reviewer.',result=>{ui.exportRun=result.id;ui.page='exports';location.hash='/exports';});
   else if(kind==='review')await commit(r=>C.reviewCandidate(r,values.run_id,values.candidate_id,values.decision,values.reason,actor,revision),'Review recorded. The original judgment and full review history are preserved.');
@@ -1623,6 +1646,7 @@ document.addEventListener('click',async event=>{
   else if(action==='find-pasted-evidence'){try{await findPastedEvidence(target);}catch(error){const status=target.closest('[data-discovery]')?.querySelector('[data-discovery-status]');if(status)status.textContent=discoveryError(error);else throw error;}}
   else if(action==='ai-filter'){await generateAssessmentDraft(target);}
   else if(action==='ai-apply'){applyFilterDraft(target);}
+  else if(action==='ai-review-decision'){const form=target.closest('.assessment-panel')?.querySelector('form[data-form="assessment"]');if(form)showAssessmentStep(form,3);}
   else if(action==='select-evidence-finding'){const run=ui.runId&&data('run',ui.runId),b=run&&data('baseline',run.baseline_id);if(!b?.candidates.some(c=>c.id===id)||ui.candidateId===id||!allowLeave())return;ui.candidateId=id;ui.assessmentStep=0;ui.evidenceLibraryOpen=false;dirty=false;render();document.querySelector('.evidence-selection')?.scrollIntoView({block:'start',behavior:'smooth'});}
   else if(action==='draft-attack-summary'){await draftAttackSummary(target);}
   else if(action==='apply-attack-summary'){const panel=target.closest('[data-attack-summary-ai]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id),entry=sectionAiDrafts.get(sectionAiKey(record,b,'attack')),form=panel.closest('form[data-form="summary"]');if(!entry?.draft||String(record.revision)!==panel.dataset.revision||b.fingerprint!==panel.dataset.fingerprint)throw Error('Generate a fresh summary.');if(form.querySelector('[name="q3"]').value.trim()&&!window.confirm('Replace the current methods answer with the generated draft?'))return;applyAttackSummary(entry,form);refreshAttackSummaryAi();}
