@@ -97,6 +97,7 @@ test('Browser: invalid URL, blocked website, link-only save, retry, site search 
  try{
   await import('../dist/app.js?discovery-failures');await waitFor(()=>document.querySelector('[data-action=create-case]'));
   let form=create('Blocked case','javascript:alert(1)');click(form,'find-evidence');
+  await waitFor(()=>form.querySelector('[data-discovery-status]').textContent.includes('public report or website URL'),'invalid URL feedback');
   assert.match(form.querySelector('[data-discovery-status]').textContent,/public report or website URL/);
   assert.equal(attempts,0);
   form.querySelector('[name=case_url]').value=url;click(form,'find-evidence');
