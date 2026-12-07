@@ -37,7 +37,7 @@ export async function fingerprint(value) {
   return [...new Uint8Array(digest)].map(n => n.toString(16).padStart(2, '0')).join('');
 }
 export function validUrl(value) {
-  try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && Boolean(url.hostname); } catch { return false; }
+  try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && Boolean(url.hostname) && !url.username && !url.password; } catch { return false; }
 }
 export function blankAssessment() {
   return {
@@ -270,7 +270,7 @@ export async function addPassagesToDraft(repo, runId, passages, actor, expected,
   }
   const original = repo.get('baseline', run.baseline_id).data;
   const sources = {...original.sources};
-  let sourceId = Object.keys(sources)[0], newSource = null;
+  let sourceId = Object.keys(sources)[0], newSource = null, updatedSource = null;
   if(sourceInput){
     requireThat(validUrl(sourceInput.url), 'Enter a valid source website URL.');
     const url = new URL(sourceInput.url.trim()); url.hash='';
@@ -282,11 +282,20 @@ export async function addPassagesToDraft(repo, runId, passages, actor, expected,
     }else requireThat(passages.length>0,'This source is already saved. Analyze it to add new findings.');
   }
   requireThat(sourceId, 'This case has no source. Add a source link first.');
+  // Adding evidence changes only the new snapshot, not the previous frozen input.
+  // A saved link with newly collected evidence is now partial coverage, never complete.
+  if(!newSource && passages.length && sources[sourceId].coverage==='not reviewed'){
+    const patch=s=>({...s,coverage:'partial',coverage_notes:'Selected source passages saved. Full report coverage is not established.'});
+    sources[sourceId]=patch(sources[sourceId]);
+    const current=repo.list('source').find(s=>s.id===sourceId);
+    if(current&&current.data.coverage==='not reviewed'&&current.data.url===sources[sourceId].url)updatedSource={...current,data:patch(current.data)};
+  }
   const added = passages.map((p, index) => ({id:newId('candidate'),campaign:original.campaign,title:(p.title??'').trim() || `Passage ${original.candidates.length+index+1}`,source_id:sourceId,source_location:(p.location??'').trim(),quote:p.quote.trim(),observation:p.observation.trim(),preparer_notes:''}));
   const candidates = [...original.candidates, ...added], {campaign,profile,ruleset} = original;
-  const next = {...original,id:newId('case'),supersedes:original.id,created_at:now(),created_by:actor,candidates,fingerprint:await fingerprint({campaign,profile,ruleset,sources,candidates})};
+  const next = {...original,id:newId('case'),supersedes:original.id,created_at:now(),created_by:actor,sources,candidates,fingerprint:await fingerprint({campaign,profile,ruleset,sources,candidates})};
   await validateBaseline(next);
   if(newSource)repo.save('source',sourceId,newSource,actor,'source.saved');
+  else if(updatedSource)repo.save('source',sourceId,updatedSource.data,actor,'source.coverage.updated',updatedSource.revision);
   for (const candidate of added) repo.save('candidate',candidate.id,candidate,actor,'candidate.saved');
   repo.save('baseline',next.id,next,actor,'case.evidence-added',0,true);
   run.baseline_id = next.id;
