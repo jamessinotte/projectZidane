@@ -613,7 +613,7 @@ function analysisPage() {
   out+=`<section class="panel"><h2>Start this case</h2><p>Zidane is a fictional program developing a transportable microreactor to supply dependable power, including for remote or mission-critical use. Assess the source report against this mission; do not assume Zidane was targeted or uses the same systems.</p>${Object.values(b.sources).map(s=>`<p>${C.validUrl(s.url)?`<a href="${h(s.url)}" target="_blank" rel="noopener noreferrer">${h(s.title)} ↗</a>`:h(s.title)} · ${h(s.publisher)}</p>`).join('')}<div class="button-row">${done?caseStepButton('report','View report'):caseStepButton('assessment',b.candidates.length?'Start reviewing evidence':'Add source evidence')}</div></section>${scenarioGuide(b.profile)}${snapshotDetails(b)}${workflowDetails('caseAboutOpen','More about Zidane','Read the project overview using the context saved with this case.',aboutPage(b.profile,true))}`;
  }else if(ui.analysisTab==='assessment') {
   if(!b.candidates.some(c=>c.id===ui.candidateId))ui.candidateId=b.candidates[0]?.id??null;
-   out+=`<section class="panel"><div class="section-head"><div><h2>Source websites</h2><p>Save report links first. Analyze any source with AI when you need evidence.</p></div>${!done?btn('Add source','add-passage',`data-id="${h(run.id)}"`,'primary','plus'):''}</div>
+   out+=`<section class="panel"><div class="section-head"><div><h2>Source websites</h2><p>Let AI find evidence for this campaign, or add and analyze your own source websites.</p></div>${!done?btn('Find evidence / add source','add-passage',`data-id="${h(run.id)}"`,'primary','plus'):''}</div>
 ${Object.values(b.sources).map(s=>`<div class="row between"><div><strong>${h(s.title)}</strong><p class="small">${link(s.url,s.url)} · ${b.candidates.filter(c=>c.source_id===s.id).length} saved finding(s)</p></div>${!done?btn('Analyze / add findings','add-passage',`data-id="${h(run.id)}" data-case="${h(s.id)}"`,'small','compass'):''}</div>`).join('')}</section>`;
    if(!ui.candidateId)return out+`<section class="panel empty-source"><h2>No findings yet</h2><p>Sources are saved. Select Analyze / add findings to let AI read a website, or continue to Case overview if you are still collecting sources.</p>${caseStepButton('general-summary','Case overview')}</section>`;
   const c=b.candidates.find(c=>c.id===ui.candidateId),a=run.assessments[c.id];
@@ -728,6 +728,91 @@ function filterEngineFields(){
 
 function aiIntakePanel(){
  return '<section class="panel" data-ai-intake><h3>Read the website with AI (optional)</h3><p>Paste a public report link above. Zidane reads available website text, proposes evidence, and keeps the original link for review.</p><div class="button-row">'+btn('Analyze website with AI','ai-read-url','','primary','compass')+'</div><p class="small" data-ai-filter-status role="status" aria-live="polite"></p><details><summary>AI settings or website unavailable?</summary>'+filterEngineFields()+'<p class="help">If a website blocks automatic reading, paste its text here. You do not need to identify the important passages yourself.</p>'+field('ai-report-text','Report text (optional fallback)','',{rows:5,placeholder:'Paste a report section if the website cannot be read.'})+field('ai-report-location','Source location (optional)','',{placeholder:'Page or section'})+btn('Analyze pasted text','ai-extract','','small','compass')+'</details></section>';
+}
+
+
+const discoveredEvidence=new WeakMap();
+function evidenceDiscoveryPanel(campaign=''){
+ return '<section class="panel" data-discovery data-campaign="'+h(campaign)+'"><h3>Find evidence automatically</h3><p>No source link needed. AI searches public cyber incident reports, reads the available text, and prepares cited findings for you.</p>'+btn('Find evidence with AI','find-evidence','','primary','compass')+'<p class="small">Uses team API credits. Up to three reports per search. Review the findings before saving.</p><p class="small" data-discovery-status role="status" aria-live="polite"></p><div data-discovery-results></div></section>';
+}
+async function discoveryRequest(path,payload,timeout=50000){
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(timeout)});
+ const data=await response.json().catch(()=>({error:'The service is unavailable.'}));
+ if(!response.ok)throw Error(data.error||'The request failed.');
+ return data;
+}
+function discoveryResults(panel,results){
+ const root=panel.querySelector('[data-discovery-results]');
+ root.innerHTML=results.map((s,i)=>'<section class="panel"><div class="row between"><strong>'+h(s.title)+'</strong>'+badge(s.passages.length?'draft':'unassessed',s.passages.length?s.passages.length+' evidence draft(s)':'Link only')+'</div><p class="small">'+link(s.url,s.publisher)+'</p><label><input type="checkbox" data-discovery-source="'+i+'" checked> Include this source</label>'+s.passages.map((p,j)=>'<div class="spacer"></div><label><input type="checkbox" data-discovery-finding="'+i+':'+j+'" checked> '+h(p.title)+'</label><p>'+h(p.observation)+'</p><details><summary>View supporting source text</summary><blockquote>'+h(p.quote)+'</blockquote><p class="small">'+h(p.location)+'</p></details>').join('')+'<p class="small">'+h(s.note)+'</p></section>').join('')+(results.length?btn('Save selected sources and findings','save-discovered','','primary','check'):'');
+}
+async function findEvidence(target){
+ const panel=target.closest('[data-discovery]'),form=panel.closest('form'),name=form.querySelector('[name="case_name"]'),campaign=(name?.value||panel.dataset.campaign||'').trim();
+ if(!campaign||campaign.length>160)throw Error('Enter a campaign or incident name first.');
+ if(websiteBusy||filterBusy)throw Error('An AI analysis is already running.');
+ if([...form.querySelectorAll('[data-case-passage] input,[data-case-passage] textarea')].some(el=>el.value.trim()))throw Error('Save or remove the current manual findings before starting an automatic search.');
+ const status=panel.querySelector('[data-discovery-status]'),setStatus=s=>{if(status.isConnected)status.textContent=s;};
+ const buttons=[...form.querySelectorAll('button[type="submit"],[data-action="find-evidence"],[data-action="ai-read-url"],[data-action="ai-extract"],[data-action="save-discovered"]')];
+ websiteBusy=true;buttons.forEach(b=>b.disabled=true);if(name)name.readOnly=true;
+ discoveredEvidence.delete(form);panel.querySelector('[data-discovery-results]').replaceChildren();
+ let results=[];
+ try{
+  setStatus('Searching authoritative public reports…');
+  const response=await discoveryRequest('/api/ai',{task:'discover',campaign});
+  if(!form.isConnected)return;
+  const sources=(response.draft?.sources??[]).filter(s=>C.validUrl(s.url)).slice(0,3);
+  if(!sources.length){setStatus('No suitable cited reports were found. Try a more specific campaign name or add your own website link.');return;}
+  for(let i=0;i<sources.length;i++){
+   if(!form.isConnected)return;
+   const source=sources[i],s={...source,passages:[],note:'Source link found; no evidence verified yet.'};
+   results.push(s);
+   setStatus('Reading report '+(i+1)+' of '+sources.length+'…');
+   try{
+    const doc=await discoveryRequest('/api/source',{url:s.url},25000);
+    if(!form.isConnected)return;
+    s.title=doc.title||s.title;s.publisher=doc.publisher||s.publisher;
+    // Two sections per report to bound usage; every extracted quotation is checked locally.
+    const sections=(doc.sections??[]).slice(0,2);
+    for(const section of sections){
+     if(!form.isConnected)return;
+     setStatus('Extracting evidence from report '+(i+1)+' of '+sources.length+'…');
+     const result=await discoveryRequest('/api/ai',{task:'extract',report:section.text,location:section.location});
+     const parsed=parseExtractedPassages(JSON.stringify({passages:result.draft?.passages??[]}),section.text,section.location);
+     for(const p of parsed.passages)if(!s.passages.some(x=>x.quote===p.quote))s.passages.push(p);
+    }
+    s.note=(doc.truncated||doc.sections.length>2?'Partial coverage: analyzed selected website sections. ':'Readable text analyzed; full report coverage is not guaranteed. ')+(s.passages.length?'Verify relevance before retaining.':'No exact quotations were extracted.');
+   }catch(error){s.note='Partial or unavailable analysis: '+(error.message||'Unable to read this report.')+' The source can still be saved for manual review.';}
+  }
+  if(!form.isConnected)return;
+  discoveredEvidence.set(form,{campaign,results});discoveryResults(panel,results);dirty=true;updateStorageStatus();
+  setStatus('Found '+results.length+' source(s) and '+results.reduce((n,s)=>n+s.passages.length,0)+' evidence draft(s). Review and save the ones you want.');
+ }catch(error){setStatus(error.message||'Evidence discovery failed.');}
+ finally{websiteBusy=false;if(form.isConnected){buttons.forEach(b=>b.disabled=false);if(name)name.readOnly=false;}}
+}
+async function saveDiscovered(target){
+ const panel=target.closest('[data-discovery]'),form=panel.closest('form'),entry=discoveredEvidence.get(form);
+ if(!entry||websiteBusy||filterBusy)throw Error('Find evidence first.');
+ if(!actor.trim())throw Error('Enter your analyst name before saving.');
+ if(form.querySelector('[name="case_name"]')&&form.querySelector('[name="case_name"]').value.trim()!==entry.campaign)throw Error('The campaign name changed. Run evidence discovery again.');
+ const selected=entry.results.flatMap((s,i)=>panel.querySelector('[data-discovery-source="'+i+'"]')?.checked?[{...s,passages:s.passages.filter((_,j)=>panel.querySelector('[data-discovery-finding="'+i+':'+j+'"]')?.checked)}]:[]);
+ if(!selected.length)throw Error('Select at least one source.');
+ const values=Object.fromEntries(new FormData(form).entries());
+ await commit(async r=>{
+  let run;
+  if(form.dataset.form==='create-case'){
+   const first=selected[0],c=await C.createCaseFromReport(r,{name:entry.campaign,url:first.url,sourceTitle:first.title,publisher:first.publisher,profileVersion:values.profile_version,ruleVersion:values.rules_version,passages:first.passages},actor);
+   run=C.createRun(r,c.id,entry.campaign+' · CTI review',actor);
+  }else{
+   run=r.get('run',values.run_id);
+   if(run.revision!==Number(values.revision))throw Error('The case changed. Reopen it before saving.');
+  }
+  for(const source of selected.slice(form.dataset.form==='create-case'?1:0)){
+   const b=r.get('baseline',run.data.baseline_id).data,canonical=value=>{const u=new URL(value);u.hash='';return u.href;},existing=Object.values(b.sources).find(s=>canonical(s.url)===canonical(source.url));
+   const passages=source.passages.filter(p=>!existing||!b.candidates.some(c=>c.source_id===existing.id&&c.quote===p.quote));
+   if(existing&&!passages.length)continue;
+   run=await C.addPassagesToDraft(r,run.id,passages,actor,run.revision,source);
+  }
+  return run;
+ },'Selected source links and AI evidence drafts saved.',result=>{ui.runId=result.id;ui.candidateId=null;ui.analysisTab='assessment';ui.assessmentStep=0;ui.page='analysis';location.hash='/analysis';});
 }
 
 function aiReviewPanel(record,b,c){
@@ -862,15 +947,15 @@ function modalHtml() {
  if(!ui.modal)return '';const {type,id,caseId}=ui.modal;let heading,body;
  if(type==='create-case'){
   const profiles=records('profile'),rules=records('rules'),prefill=id?records('source').find(r=>r.id===id)?.data:null;heading='Add a report';
-  body=`<p>Name the case, paste a source link, and save it. Use AI only if you want it to read the website and propose evidence.</p><form data-form="create-case" data-next-passage="1">
-   ${field('case_name','Campaign or case name','',{required:true,placeholder:'For example: Volt Typhoon'})}${field('case_url','Report URL',prefill?.url??'',{type:'url',required:true,placeholder:'https://…',help:'Paste the public report URL. No manual excerpts required.'})}<a class="btn small source-preview" id="case-source-link" target="_blank" rel="noopener noreferrer" ${prefill&&C.validUrl(prefill.url)?'href="'+h(prefill.url)+'"':'hidden'}>Open source website</a>
+  body=`<p>Enter a campaign name and let AI find evidence, or add your own website link.</p><form data-form="create-case" data-next-passage="1">
+   ${field('case_name','Campaign or case name','',{required:true,placeholder:'For example: Volt Typhoon'})}${evidenceDiscoveryPanel()}<p class="small">Or add a website you already have:</p>${field('case_url','Report URL',prefill?.url??'',{type:'url',required:true,placeholder:'https://…',help:'Paste the public report URL. No manual excerpts required.'})}<a class="btn small source-preview" id="case-source-link" target="_blank" rel="noopener noreferrer" ${prefill&&C.validUrl(prefill.url)?'href="'+h(prefill.url)+'"':'hidden'}>Open source website</a>
    <details class="case-optional"><summary>Source details · optional</summary><div class="details-content">${field('case_source_title','Report title',prefill?.title??'',{placeholder:'If different from the case name'})}<div class="form-grid">${field('case_publisher','Publisher',prefill?.publisher??'')}${field('case_published','Publication date',prefill?.published??'',{placeholder:'YYYY-MM-DD or unknown'})}</div></div></details>
    ${aiIntakePanel()}<details class="case-optional"><summary>Review evidence drafts or add manually (optional)</summary><div class="details-content"><p class="help">AI findings appear here automatically. Manual entry is optional.</p><div id="case-passages">${newCasePassage(0)}</div>${btn('Add another passage','add-case-passage','','small','plus')}</div></details>
    <p class="help">Zidane's company context and analysis guidelines are applied automatically.</p>${hidden('profile_version',preferredVersion(profiles,'slides-2')?.id)}${hidden('rules_version',preferredVersion(rules,'slide-method-2')?.id)}
    ${formFooter('Add report and start analysis','Saved in this browser. You can analyze the source later.','plus')}</form>`;
  }else if(type==='add-passage'){
   const record=repo().get('run',id),b=data('baseline',record.data.baseline_id),source=caseId?b.sources[caseId]:null;heading=source?'Analyze source':'Add source';
-  body=`<p>Paste a website link to save it to this case. AI analysis is optional; no excerpts are required to save a source.</p><form data-form="add-passage" data-next-passage="1">${hidden('run_id',id)}${hidden('revision',record.revision)}${field('case_url','Report URL',source?.url??'',{required:true,type:'url',placeholder:'https://…'})}<details class="case-optional"><summary>Source details (optional)</summary>${field('case_source_title','Report title',source?.title??'')}${field('case_publisher','Publisher',source?.publisher??'')}</details>${aiIntakePanel()}<details class="case-optional"><summary>Review evidence drafts or add manually (optional)</summary><div id="case-passages">${newCasePassage(0)}</div>${btn('Add another finding','add-case-passage','','small','plus')}</details>${formFooter('Save source and findings','Source links and any reviewed drafts are saved to this case.','plus')}</form>`;
+  body=`<p>Let AI find reports for this campaign, or paste a website you already have.</p><form data-form="add-passage" data-next-passage="1">${hidden('run_id',id)}${hidden('revision',record.revision)}${evidenceDiscoveryPanel(b.campaign)}<p class="small">Or add your own report link:</p>${field('case_url','Report URL',source?.url??'',{required:true,type:'url',placeholder:'https://…'})}<details class="case-optional"><summary>Source details (optional)</summary>${field('case_source_title','Report title',source?.title??'')}${field('case_publisher','Publisher',source?.publisher??'')}</details>${aiIntakePanel()}<details class="case-optional"><summary>Review evidence drafts or add manually (optional)</summary><div id="case-passages">${newCasePassage(0)}</div>${btn('Add another finding','add-case-passage','','small','plus')}</details>${formFooter('Save source and findings','Source links and any reviewed drafts are saved to this case.','plus')}</form>`;
  }else if(type==='run'){
   const cases=records('baseline');heading='Start an analysis';body=cases.length?`<p>Choose a case. Your assessment starts with blank decisions.</p><form data-form="new-run">${select('baseline_id','Case',cases.map(r=>[r.id,caseLabel(r)]),caseId??cases[0].id)}${field('name','Analysis name',`${actor} · CTI review`,{required:true})}<p class="hint">Analyst: ${h(actor)}. Names are local workflow labels.</p>${formFooter('Start analysis','The source and company profile are saved with the case.','plus')}</form>`:alert('Freeze a case before starting an analysis.');
  }else if(type==='source'){
@@ -1069,6 +1154,8 @@ document.addEventListener('click',async event=>{
     return C.saveAssessment(r,ui.runId,passage,a,actor,current.revision);
    },'Technique mapping removed.');
   }
+  else if(action==='find-evidence'){await findEvidence(target);}
+  else if(action==='save-discovered'){await saveDiscovered(target);}
   else if(action==='ai-read-url'){await analyzeWebsite(target);}
   else if(action==='ai-extract'){if(websiteBusy)throw Error('Wait for website analysis to finish.');await extractIntoCase(target);}
   else if(action==='ai-filter'){await generateAssessmentDraft(target);}
