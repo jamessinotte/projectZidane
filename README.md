@@ -1,166 +1,188 @@
-# Project Zidane · CTI Prototype
+# Project Zidane · AI-assisted CTI workspace
 
-Project Zidane is a browser-based workspace for reviewing cyber threat intelligence and assessing its potential relevance to a fictional microreactor program. Analysts can organize source evidence, work from frozen cases, record independent assessments, review decisions, and export their findings.
+Project Zidane helps analysts decide which cyber threat intelligence deserves limited review time and which evidence-backed defensive questions are relevant to a fictional transportable microreactor program. AI assists with evidence discovery, assessment drafting, technique mapping, case summaries, and combined leadership assessments. Analysts verify the evidence and make the final decisions.
 
-**Frontend only:** the analysis workflow and optional AI model run in the visitor's browser. Production hosting needs only the files in `dist/`; Python and Node are not application-server requirements. Saved work stays in that browser's IndexedDB.
+**Production workspace:** [Project Zidane](https://project-zidane-git.vercel.app/)
 
+**In-app manual:** About Zidane → User manual: AI-assisted workflow. The separate Worked example and Combined assessments → Worked example are demonstrations, not completed independent reviews.
 
-## Executive intelligence dashboard (MISP-guided triage)
+## Quick-start user manual
 
-Open **Intelligence dashboard** from the main navigation. The report cards show the next action; details, scores and MISP context are expandable. The dashboard deduplicates registered and frozen source reports by canonical URL, collapses repeated passages, groups reports by analyst-assigned campaign, ranks reports and campaigns, and displays shared analytical context. It does not overwrite analyst or reviewer records.
+### 1. Add a report and collect evidence
 
-- **Retain:** at least one supported and rule-eligible saved retain decision; independent review is identified separately. **Defer:** unresolved evidence/profile gaps, incomplete coverage or conflicting analyses. **Excluded:** complete coverage and independent exclusion of every recorded passage. Nothing is deleted.
-- The local 100-point review priority score uses relevance (30), source reliability (15), information credibility (15), supported evidence confidence (20), defensive usefulness (10), and distinct publisher labels (10). Source ratings can be set with **Rate source** and default to unknown. Report volume is not severity or corroboration; the adjustable review capacity only changes the next batch of work.
-- MISP-inspired contextual links identify shared campaign labels and reviewed ATT&CK mappings. The local JSON summary is not a MISP event import. Reviewed-only exports contain a native MISP `Event` with typed `Attribute` records, Admiralty source grading, Zidane context tags, and an `EventReport` with Markdown narrative and attribute references. They remain unpublished, organisation-only, and non-IDS. MISP assigns instance-specific IDs on import. The export is structurally validated locally; actual import must be verified against the receiving MISP instance. No live MISP server is integrated.
-- AI triage uses the existing browser-local WebLLM engine, fixed defensive triage instructions, frozen rule configuration and source grades. Its answer remains a draft and cannot modify saved evidence, ratings, priority scores or decisions. Large reports can be analyzed one passage at a time.
-- Rubric: `zidane-triage-1.0`. Unit tests: `tests/intelligence.test.mjs`. Source reliability and information credibility are distinct Admiralty Scale classifications, not a claim of verified independence or attribution. The weights and capacity are local design choices, not a MISP standard.
+1. Select **Add a report**. Enter the campaign or case name and paste a public report URL.
+2. Select **Find evidence with AI** to read the linked report, or **Search this entire site** to discover relevant pages on that website. Search stays scoped to the supplied host, not the unrestricted web.
+3. Review the extracted findings by source. Expand **Original source quotation** and compare the text with its summary; check the source itself for context.
+4. Select the source reports and findings to keep and click **Save evidence & continue**. Each finding records the original source, quotation, location and plain-language observation.
 
-## Use the workspace
+Use **Add evidence** or **Find more evidence** on a saved source to extend a draft case. New evidence creates a new frozen input snapshot without rewriting earlier snapshots or completed runs.
 
-1. Read **Project guide** for a plain-language explanation of the assignment. On **Home**, choose a starter or select **Add a report** and give it a name and a source URL.
-2. Open the source in a separate tab. Use **Add a passage** to save the report's words, their location, and your observation. Add more passages while the analysis is a draft. Adding evidence creates a new case snapshot; the earlier snapshots and saved assessments remain intact.
-3. In **Analyze reports → Evidence**, move through **Report**, **Connection**, **Impact**, and **Decision** for each passage. Choose ATT&CK techniques using the environment, attacker goal/category and technique dropdowns in the Report step. Record a proposed solution and optional specific steps under Impact. Save progress at any step; save a decision to continue to the next unfinished passage. MISP attributes and ATT&CK mappings are optional.
-4. Answer the seven questions across **Case overview**, **ATT&CK techniques**, and **Zidane relevance**. Saved passage decisions and answers contribute to the completion indicator. **Your report** organizes the saved sources, answers, evidence, Zidane connection, proposed action, specific steps and unknowns. Print or save it as a PDF from the browser, or download a Markdown draft. It clearly labels incomplete and reviewed decisions.
-5. Use **Finish** to freeze the initial decisions. Share the completed analysis JSON with a different analyst, who can import it and use **Review findings**. Open **Export & share** (or the MISP card in Your Report) to see the export readiness checklist and download the MISP JSON once all findings are reviewed and at least one is retained.
+**Fallback:** Automatic reading supports readable HTML and plain text, not PDFs or every JavaScript-rendered/login-required site. For blocked pages or PDF advisories, open the source yourself, expand **Manual evidence entry (optional)** and paste the exact quotation, location and observation, or use pasted-text AI extraction. You can also save the link without AI. Partial coverage, an empty search and unavailable content are limitations, not evidence of absence.
 
-The sidebar contains only the main workflow: Home, Intelligence dashboard, Analyze reports, Review findings, Export & share, About Zidane and Worked example. The former reference tools are now available where they are needed: manage source reports and prepared evidence in the Intelligence dashboard, access all saved case versions from Home, choose ATT&CK techniques inside the evidence or ATT&CK step, update company context from About Zidane, and compare independent analyses from Review findings. The dashboard contains the versioned analysis guidelines. Existing case snapshots and completed judgments remain unchanged.
+### 2. Analyze reports → Evidence
 
-The starter cases contain neutral evidence rather than completed findings. **Worked example** provides a separate source-checked, AI-assisted Volt Typhoon case, with four observed behaviors, ATT&CK references, a tentative relevance rating, three client actions and the seven case questions. It has not received independent human review and does not populate an analyst run. On each passage, the interface explains the source/observation distinction and the assessment choices. The source website is opened directly; the app does not automatically fetch its contents. The example data in `tests/training.json` is synthetic and is used only for testing.
+Select one finding at a time with the source-grouped selector, Previous or Next. The same original quotation and observation stay attached throughout the assessment.
 
-## Analysis workflow
+Use **Draft with AI → Fill assessment for review** to prefill a proposed assessment. AI does not mark evidence as verified or choose your final decision. Review the four steps:
 
-Independent runs share neutral inputs, not each other's answers. Comparison uses the initial decisions; a different reviewer appends decisions and reasons without rewriting them.
+| Step | What the analyst does |
+| --- | --- |
+| Check source | Compare the original quotation with the summary. Record whether it supports the observation, your reasoning, and the reported required access or unknowns. |
+| Connect to Zidane | Use **Analyze connection with AI → Fill connection fields** to draft relevance and identify supporting profile details. Verify the connection and distinguish documented details from assumptions. |
+| Impact & action | Explain a conditional consequence, relevant function, defensive requirement or information need, and practical next action. |
+| Decide | Select Retain, Defer or Exclude with a reason. Open Confidence and unknowns and the Retain requirements checklist as needed. Save progress or save the decision to continue. |
+
+ATT&CK technique suggestions, manual mapping and MISP attributes remain available in the expandable technical details. Mapping is optional in the current beta interface. A retained finding still must satisfy the case's saved evidence, relevance, confidence and translation requirements. Do not invent a Zidane system or exposure.
+
+### 3. Case overview
+
+Select **Generate AI answers**. Use all saved findings or choose an individual source or finding. Review the three question drafts and the supporting evidence, then select **Fill answers for review**, edit and save. Describe the reported incident, affected parties and observed behaviors, not a hypothetical Zidane incident.
+
+### 4. Attack methods
+
+The first part consolidates all saved ATT&CK mappings, grouped by exact technique ID. Expand a technique to inspect its supporting findings and individual mapping explanations. One finding may support multiple techniques; multiple findings may support the same technique. No duplicate evidence entry is required.
+
+- **Find techniques with AI** searches saved original quotations for directly supported techniques. Proposed IDs are checked against the official MITRE catalog. Review the quoted support and mapping reason before adding a suggestion. Already saved mappings are not repeated in the case-wide suggestion list.
+- **Add a technique manually** opens the enterprise, ICS or mobile catalog when needed. Select a finding and explain the mapping.
+- **Draft summary with AI** fills the editable attack-methods answer with a source-linked draft. Review and correct the text, then select **Save & continue to Zidane relevance**. A narrative can be saved even when the evidence does not justify a technique ID.
+
+Accepted mappings remain analyst-selected classifications, not independently verified findings. Changing a mapping does not establish evidence support or change an analyst's retain/defer/exclude decision.
+
+### 5. Zidane relevance
+
+Select **Generate AI answers**, review the three drafts and their references, and fill the editable fields. This section considers the source evidence, saved analyst judgments and frozen company profile. Explain potential impact, defensive follow-up, confidence and missing information. Do not treat assumptions about systems, suppliers or architecture as established facts.
+
+### 6. Your report and Finish
+
+Review the evidence, seven case answers, technique mappings, proposed solutions, uncertainty and decision status in **Your report**. Print/save a PDF or download Markdown for reading. Complete every candidate assessment and all seven summary answers before using **Finish** to freeze the initial analysis. Share the analysis JSON with a different analyst for independent review.
+
+## Intelligence dashboard: MISP-guided triage
+
+The dashboard deduplicates source reports by canonical URL, collapses repeated passages, groups reports by analyst-assigned campaign and ranks review work. It never overwrites analyst or reviewer records.
+
+- **Retain:** at least one supported, rule-eligible retained finding; independent review is shown separately. **Defer:** unresolved evidence or relevance, incomplete coverage, or conflicting analyses. **Excluded:** complete coverage and independent exclusion of all recorded passages. Nothing is deleted.
+- **Rate source** records distinct Admiralty reliability and information-credibility classifications; unknown ratings earn no points. Defaults in the conceptual 100-point review rubric are relevance 30, evidence confidence 20, source reliability 15, information credibility 15, defensive usefulness 10 and capped distinct publisher labels 10.
+- Adjust review priority weights and review capacity in the dashboard. Weights must total 100 and can be restored to defaults. Custom weights persist in the local workspace and full backup. The score ranks the next batch of analyst work, not incident severity, verified corroboration, probability or mitigation spending. These are design choices, not empirically calibrated weights or a MISP scoring standard.
+- **Ask AI for help → Suggest a decision** drafts defensive triage reasoning from selected evidence; an analyst still makes and saves the decision.
+
+## Combined assessments
+
+Use the dedicated **Combined assessments** area, rather than re-entering the same evidence.
+
+1. Open **Build assessment** and select at least two campaigns with eligible retained findings.
+2. Review the cross-campaign technique comparison. Shared methods are based on exact saved ATT&CK IDs across distinct campaigns; a parent and sub-technique are not assumed equivalent. Deferred, excluded, conflicting and unassessed findings do not support conclusions. Preliminary analyst-retained findings may be included when selected, with independent-review status labeled.
+3. Select **Generate AI assessment** for an evidence-linked executive summary, collective insights, prioritized action plan and uncertainties. Verify the cited findings and proposed defensive actions. Analytical follow-up is the present focus; actual mitigation investment requires a separate assessment of confirmed exposure, impact, controls and cost.
+4. Save the report locally and use **Download share file** to share a JSON snapshot with the supporting selected cases and analyses. Print/save PDF or download Markdown for reading.
+5. Open **Saved & imported reports** to reopen or import a combined JSON. Use **Import supporting cases and analyses** when you want to add the underlying records to the local workspace. Existing conflicting records are not overwritten.
+
+The combined worked example is a separate preliminary demonstration; it does not establish real Zidane exposure or replace an independent analyst review.
+
+## Independent review and collaboration
+
+Source evidence stays separate from judgments. Frozen cases preserve source passages, profile and rules. Independent runs use the same neutral inputs, not one another's answers. Completing a run freezes its initial decisions. A differently named reviewer appends decisions and reasons without rewriting the initial assessment. Quality measurements require review of every candidate; agreement describes consistency, not correctness.
+
+In **Review findings**, select the completed analysis, inspect source support and relevance, then record the review. Use Quality checks and Compare analyses when applicable.
+
+Use **Export & share** for:
+
+| Format | Purpose |
+| --- | --- |
+| Neutral case JSON | Share frozen evidence and context for an independent run. |
+| Individual analysis JSON | Share decisions, answers and supporting case data for review. |
+| Download all reports | Share multiple case reports and analyses in one portable report pack. |
+| Combined assessment JSON | Share a saved leadership report and its selected supporting files. |
+| Workspace backup JSON | Preserve the entire local workspace, saved reports and custom weights. Restoring replaces the local workspace after confirmation. |
+| CSV, Markdown, print/save PDF | Read or present results; these are not editable workspace imports. |
+| MISP event JSON | Share independently reviewed retained intelligence with an authorized MISP instance. |
+
+Compatible case, analysis and report-pack JSON imports merge records without silently overwriting conflicts. Combined imports preserve the report snapshot separately; merging its supporting cases is optional. Case fingerprints detect changed content but do not prove source authenticity or authorship.
+
+### MISP interoperability
+
+MISP organizes and shares intelligence. The app prepares a native MISP event with typed attributes, source references, Admiralty grading, context tags and EventReport narrative. It has **no live MISP server connection**. Export requires a completed run, review of every finding and at least one reviewed retain. Only reviewed retained intelligence is included.
+
+An optional source-backed domain, IP address, URL, SHA-256, filename or text value may be recorded as an External analysis attribute; format checks do not establish source authenticity. Events are unpublished, organization-only, with undefined severity, non-IDS and correlation-disabled attributes. MISP assigns instance-specific identifiers on import. The receiving MISP instance still needs an actual import check.
+
+## AI operation and limitations
+
+The current production site uses the project's server-side OpenAI integration (configured model: `gpt-5.4-mini`). It supports website discovery, extraction, assessment drafts, evidence-scoped questions, ATT&CK suggestions, connection analysis, overview and relevance answers, the attack-methods summary and combined synthesis.
+
+Cloud requests use the project's API credits and send selected public or approved source excerpts and relevant case context to the service. Website discovery additionally retrieves the selected public URL or searches within its domain. The API key remains server-side; do not put keys into browser code or source control. Use only public or approved material. AI-generated drafts must be checked for semantic accuracy, missing context, uncertainty and appropriate defensive recommendations. A valid source reference or ATT&CK ID alone does not prove a correct interpretation.
+
+Certain evidence question and assessment tools also offer on-device WebLLM processing. It requires HTTPS or localhost, WebGPU, hardware acceleration, sufficient graphics memory and a first-use model download. Local models can miss context or return invalid output. Website discovery, dedicated cloud AI mapping and connection/section drafting, and combined AI synthesis use the server-side service. If an AI tool fails, retry using a shorter source selection where supported or continue manually; do not infer that failed extraction proves a finding absent.
+
+## Project scope and methodology
+
+The introductory slides describe a broader goal of 5–8 curated campaigns and working MISP records. The revised beta proposal begins with Volt Typhoon and Sandworm; formal approval of the revised scope has not been recorded. Confirm final submission requirements, including whether ATT&CK mapping is required. A supported general lesson may be retained under the saved rules when assumptions and unknowns are explicit; direct and strongly comparable findings need established essential company context.
+
+The current goal is prioritization of intelligence for analyst review. Prioritizing actual mitigation investment is a distinct future decision. The fictional Zidane scenario does not establish actual networks, accounts, vendors, control architecture or an observed compromise.
+
+The starter cases contain neutral evidence rather than completed findings. The Volt Typhoon worked example is a separate source-checked, AI-assisted walkthrough covering selected passages, not a complete investigation or independently reviewed conclusion.
+
+## Architecture and deployment
 
 ```mermaid
 flowchart TD
-    Sources["Register source passages"] --> Case["Freeze evidence, profile and rules"]
-    Config["Version company profile and instruction set"] --> Case
-    Case --> A["Analyst A: independent run"]
-    Case --> B["Analyst B: independent run"]
-    A --> Compare["Compare initial decisions and explain disagreements"]
-    B --> Compare
-    A --> Review["Different reviewer checks every candidate"]
-    B --> Review
-    Review --> Reports["Reviewed JSON, CSV and Markdown"]
-    Review --> MISP["MISP JSON: reviewed retained findings only"]
+    A["Public report URL or pasted quotation"] --> B["Website reader and AI draft"]
+    B --> C["Browser: verify evidence and assess relevance"]
+    C --> D["IndexedDB: frozen cases and analyst decisions"]
+    D --> E["Independent review"]
+    D --> F["Dashboard and combined assessment"]
+    E --> G["Reviewed reports and MISP event JSON"]
+    F --> H["Shareable combined JSON / PDF / Markdown"]
+    C <-->|"Selected evidence and draft response"| I["Vercel AI API"]
+    I <-->|"Server-side API key"| J["OpenAI"]
 ```
 
-Complete every candidate assessment and all seven summary responses before freezing a run. ATT&CK mapping is optional in this prototype; the introductory slides call for a mapped case, so confirm the submission requirements. A supported Tier 3 general lesson may be retained when its Zidane assumptions and unknowns are explicitly described. A direct or strongly analogous finding still needs its essential company connection established.
+The analysis and save workflow runs in the browser, with Vercel serverless functions for cloud AI and public source reading. There is no shared server database, authenticated analyst account system or cloud workspace synchronization. Analyst/reviewer names are self-declared workflow labels, not access controls. Local IndexedDB transactions protect against stale writes; a session-only fallback is disclosed if persistence is unavailable. Clearing browser data removes saved local work, so keep backups.
 
-## Ask AI about the evidence
+### Production hosting
 
-In **Analyze**, open a run, select a passage and expand **Ask AI about the evidence**. You can ask about that passage or all passages in the frozen case. The assistant receives the selected source passages, their locations and coverage, and the frozen company profile. It does not receive another analyst's judgments. Its answer is shown as a draft and can be downloaded; it never changes a decision or saves an assessment for you.
+Vercel configuration is in `vercel.json`.
 
-The model runs in your browser through WebLLM. The first use downloads the model files from Hugging Face and a model-specific WebAssembly library from the WebLLM project; these downloads can take time and use substantial disk space. You need a secure page (`https://` or `localhost`), WebGPU, hardware acceleration and enough graphics memory. The default Llama 3.2 3B model needs roughly 2.3 GB of graphics memory; the 1B option is smaller. The exact download and memory requirements depend on the browser and model version. No API key is needed, and the question and evidence are processed on your device rather than sent to a model API.
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Build command | `npm run verify:deployment` |
+| Install command | `npm ci --ignore-scripts --include=dev` |
+| Output directory | `dist` |
+| Functions | `api/ai.js`, `api/source.js` |
+| Server-side environment | `OpenAI` (preferred); legacy aliases `OPENAI_API_KEY` and `API_Key` supported |
 
-Local models can miss context or invent details. Check every claim against the original report, keep Zidane assumptions separate from reported facts, and make your own assessment. If AI assistance is used in an independent comparison, record that use in the analyst notes so the review can account for it. The model sees only the passages entered into the case; it does not fetch or read an entire report from its link. If a case exceeds the local model's context limit, select a single passage or prepare a smaller case.
+The public website uses the configured server-side key. Redeploy after changing the environment configuration. Production credentials must not be copied into README files, source code, browser storage or public logs. The AI endpoint has same-origin browser guards and instance-local usage limits; these are not authenticated per-user access controls.
 
-## Browser architecture
-
-The static host supplies the interface and starter files. Application logic, saves and interchange run in the browser; collaboration uses manually transferred files.
-
-```mermaid
-flowchart TD
-    Host["Static host: HTML, JavaScript, CSS, fonts and seed"] --> UI["Browser interface: app.js"]
-    UI --> Core["core.js: rules, snapshots, comparison and exports"]
-    UI --> Storage["storage.js: revision-checked atomic saves"]
-    Storage --> DB["IndexedDB in this browser"]
-    Storage --> Memory["Session-only fallback if storage is unavailable"]
-    UI <--> Files["Local JSON imports and file downloads"]
-    Files <-->|Manual transfer| Other["Another analyst browser"]
-```
-
-Analyst and reviewer names are local labels, not authenticated identities. The app has no shared server database, cloud synchronization or live MISP connection. Download backups to preserve work across devices.
-
-## Run locally
+### Local or static-only mode
 
 ```sh
 python3 -m http.server 8000 --directory dist
 ```
 
-Open http://localhost:8000. Python here only serves static files; it does not run application logic. A Node-based static server or your editor’s local server works too.
-
-## Hosting
-
-Publish the contents of **`dist/`** to any HTTPS static host, preserving its folders. No Python, Streamlit, database server, API keys, Node server, or build step is required. Relative asset paths support hosting under a subdirectory; hash routes need no server-side SPA rewrite.
-
-For a host with repository settings:
-
-| Setting | Value |
-| --- | --- |
-| Build command | Leave empty |
-| Publish / output directory | `dist` |
-| Runtime environment variables | None |
-
-This repository contains the portable frontend source and tests. Hosting-specific project IDs are omitted so the files can be deployed independently. The existing [hosted workspace](https://zidane-cti-73b91.jamessinotte.chatgpt.site/) may not include the latest changes in this repository.
-
-Serve over HTTP for local development; opening `index.html` with `file://` does not support module loading and starter-data fetches consistently.
-
-### Free hosting: Cloudflare Pages
-
-Cloudflare Pages has a Free plan and can deploy from a **private GitHub repository**. Connect `jamessinotte/projectZidane` to a Pages project, then use these settings:
-
-| Cloudflare Pages setting | Value |
-| --- | --- |
-| Framework preset | None |
-| Production branch | `main` |
-| Build command | `exit 0` |
-| Build output directory | `dist` |
-| Root directory | Repository root |
-| Runtime environment variables | None |
-
-Open **Workers & Pages**, create a **Pages** project, connect the GitHub repository, apply the settings above, and deploy. Cloudflare supplies a `pages.dev` address and can redeploy when `main` changes. A custom domain is optional.
-
-For a manual deployment without Git integration, use Pages **Direct Upload** and upload the `dist` folder, with `index.html` at the uploaded root.
-
-The repository can remain private while the website is public. Frontend files delivered to visitors are viewable by those visitors; the app's locally saved analyses and backups are not uploaded by hosting `dist/`.
-
-GitHub Pages on GitHub Free requires a public repository; Pages from a private repository requires an eligible paid GitHub plan. Cloudflare Pages avoids that constraint for this static prototype.
-
-Official setup references: [Cloudflare static HTML deployment](https://developers.cloudflare.com/pages/framework-guides/deploy-anything/), [private-repository integration](https://developers.cloudflare.com/pages/get-started/git-integration/), [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/), [Free-plan limits](https://developers.cloudflare.com/pages/platform/limits/), and [GitHub Pages availability](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
-
-## Data and collaboration
-
-Work is saved in this browser's IndexedDB. A transactional workspace revision prevents silent overwrites when two tabs save concurrently. If persistent storage is unavailable, the app explicitly identifies the session-only fallback. Clearing browser data also removes local work. **Download a workspace backup** from Export & share to preserve it or move devices.
-
-The hosted frontend has no shared database, authenticated analyst identities, cloud sync or live MISP connection. The optional local model provides suggestions only when asked. Analyst/reviewer names are self-declared labels; changing a name is not a security boundary. Independent collaboration uses portable files:
-
-1. Download a neutral case from **Home → All saved case versions**, or from **Export & share**.
-2. Another analyst imports that case and creates a blank run in their own browser.
-3. Each analyst completes their initial assessments and seven summary responses.
-4. Import completed run JSON for review and comparison.
-
-Case and run imports merge compatible records. A full browser backup replaces the local workspace after confirmation. File selection and pasted JSON are both supported. Frozen fingerprints detect changes to case content; they do not prove author identity or source authenticity. The frontend accepts compatible `zidane.case.v1` and `zidane.run.v1` exports from the Python prototype, and `zidane.frontend.workspace.v1` browser backups. A Python SQLite database or ZIP is not a browser backup.
-
-## Analysis and sharing
-
-Source evidence stays separate from judgment. Freeze a case to fix its source passages, profile and rules. Assess behavior, required access, company exposure, targetable function, consequence, defensive requirements and intelligence needs. The current slide-aligned instruction set proposes retain, defer or exclude, while the analyst selects and explains the actual decision. Older frozen cases retain the rules they were created with.
-
-Completion freezes initial decisions. A differently named reviewer appends decisions and reasons, preserving the original assessment and review history. Manual quality scores require all candidate decisions to be reviewed. Agreement measures describe agreement, not correctness. The starter cases use the seven questions on slide 15 of the introductory brief. Scenario-level facts are identified separately from the company's unconfirmed technical architecture. Existing frozen cases, profiles and decisions are not overwritten when newer starters are added.
-
-JSON, CSV and Markdown exports preserve provenance and decision context, including any analyst-entered MISP attribute. The **MISP JSON** export requires a completed run, all candidate reviews, and the reviewed view. It contains reviewed retained findings only. An optional domain, source/destination IP, URL, SHA-256, filename or text value is exported as a typed External analysis attribute after basic format validation; the analyst and reviewer must check its source. Events are unpublished, organisation-only, with undefined threat severity; all attributes are non-IDS and correlation-disabled. Exporting contacts no MISP server. A human still decides whether and where to import or publish the event.
+Open http://localhost:8000. This serves the browser files for manual review and compatible on-device AI tools; it does not start the Vercel serverless AI or source-reading endpoints. Full cloud functionality requires the Vercel deployment and configured credentials. Opening index.html through file:// is not supported consistently.
 
 ## Source and verification
 
 | File | Responsibility |
 | --- | --- |
-| `dist/app.js` | Interface, form workflows, import/export controls |
-| `dist/core.js` | Records, rules, immutable cases, review, comparison, interchange |
-| `dist/storage.js` | IndexedDB transactions and explicit memory fallback |
-| `dist/assistant.js` and `dist/assistant-worker.js` | Evidence-scoped prompts and local model generation in a browser worker |
-| `dist/vendor/webllm.js` | Bundled WebLLM runtime, built from `src/webllm-entry.js` |
-| `dist/seed.json` | Neutral starter sources, evidence, profiles and rules |
-| `dist/editorial.css` | Workspace layout, palette and responsive styles |
-| `tests/` | Model parity, persistence, validation and interchange checks |
+| `dist/app.js` | Workflow interface, forms, AI controls and import/export actions |
+| `dist/core.js` | Frozen records, assessment rules, review and interchange |
+| `dist/storage.js` | Transactional IndexedDB persistence |
+| `api/ai.js` | Server-side structured OpenAI requests and website-scoped search |
+| `api/source.js` | Public website reading, URL and response validation |
+| `dist/ai-filter.js`, `dist/assistant.js` | Evidence extraction, assessment and assistant prompts |
+| `dist/attack-ai.js`, `dist/attack-catalog.js` | Evidence-linked technique suggestions and catalog validation |
+| `dist/connection-ai.js`, `dist/section-ai.js` | Company-relevance drafts and case-question summaries |
+| `dist/intelligence.js`, `dist/combined.js` | Review priorities and evidence-based combined analysis |
+| `dist/report-sharing.js`, `dist/combined-area.js`, `dist/report.js` | Portable reports, combined archive and exports |
+| `dist/seed.json` | Neutral starter evidence, profiles and rules |
+| `tests/` | Regression, validation, persistence and interchange checks |
 
-Development tests use Node 24 LTS (or Node 22+) and one development-only IndexedDB implementation:
+Development verification:
 
 ```sh
-npm ci
-npm run check
-npm test
+npm ci --ignore-scripts --include=dev
+npm run verify:deployment
 ```
 
-The automated tests cover outcomes from Python reference cases, independent runs, frozen-input integrity, retention safeguards, reviewer/measurement gates, file interoperability, CSV escaping, MISP identity/defaults, backups, storage failures and the assistant's context and streaming behavior. The assistant tests use a simulated model, so they do not validate the quality of a real model's answers. These are software checks, not validation of a real threat assessment.
+Automated tests cover rules, evidence integrity, review safeguards, storage, sharing, AI request validation and simulated browser workflows. Passing tests do not certify the correctness of generated threat intelligence. Live model access, website accessibility, on-device GPU compatibility and import into a real MISP instance require separate verification.
 
-The ordinary workflow makes no runtime package or font-CDN requests. The optional AI feature downloads model weights and a model library on first use. Font licenses are in `dist/fonts/`; bundled AI dependency licenses are in `dist/vendor/licenses/`. Rebuild the bundled AI runtime after changing its dependencies with `npm run build:vendor`.
+Font licenses are in `dist/fonts/`; bundled AI dependency licenses are in `dist/vendor/licenses/`. Rebuild the bundled on-device AI runtime with `npm run build:vendor` after dependency changes.
