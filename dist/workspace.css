@@ -111,3 +111,21 @@ table{font-size:.87rem}thead{background:#f7f7f8}th{font-size:.73rem;color:#686a6
  .draft-workbench .assessment-panel{grid-row:1}
  .draft-workbench .analysis-evidence{grid-row:2}
 }
+
+
+/* AI technique suggestions are grouped by the actual evidence passage. */
+.ai-technique-panel{margin:18px 0 12px;padding:16px}
+.ai-technique-panel>h3{margin:0 0 5px}
+.ai-technique-panel>p{margin:5px 0 12px}
+.ai-technique-group{margin-top:14px;min-width:0}
+.ai-technique-group>h4{margin:0 0 7px;font-size:.9rem}
+.ai-technique-suggestion{background:#fff;border:1px solid #d6e3ef;border-radius:7px;padding:13px;margin:8px 0;overflow-wrap:anywhere}
+.ai-technique-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ai-technique-head strong{color:#214e78;font-size:.95rem}
+.ai-technique-head p{margin:3px 0 6px}
+.ai-technique-evidence{background:#f5f8fc;border-left:3px solid #7eb5e1;border-radius:3px;padding:8px 10px;margin:8px 0}
+.ai-technique-evidence .evidence-label{margin:0 0 4px;font-size:.76rem}
+.ai-technique-evidence blockquote{margin:0;padding:0;font-size:.86rem;line-height:1.6}
+.ai-technique-suggestion>p{font-size:.86rem;line-height:1.55;margin:8px 0}
+.ai-technique-suggestion details{border-top:1px solid #e3e9ef;margin-top:10px;padding-top:8px;font-size:.83rem}
+@media(max-width:650px){.ai-technique-panel{padding:12px}.ai-technique-suggestion{padding:10px}}
