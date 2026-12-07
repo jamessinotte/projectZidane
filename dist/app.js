@@ -2,6 +2,9 @@ import * as C from './core.js';
 import {buildIntelligence,dashboardHtml,exportIntelligence,RELIABILITY,CREDIBILITY,AI_TRIAGE_RULES,sourceKey,sourceGrades,DEFAULT_WEIGHTS,validateWeights,safeWeights} from './intelligence.js';
 import {buildCombined,synthesisPayload,validateSynthesis,combinedMarkdown} from './combined.js';
 import {combinedHtml} from './combined-ui.js';
+import {combinedExample} from './combined-example.js';
+import {COMBINED_SCHEMA,PACK_SCHEMA,SHARE_SCHEMAS,makeCombinedFile,makeReportPack,validateArchive,addArchivedReport,archiveReports,mergeSupportingFiles,reportText} from './report-sharing.js';
+import {archiveHtml,snapshotHtml,printSnapshot} from './combined-area.js';
 import {openStorage, memoryStorage, StaleWorkspaceError} from './storage.js';
 import {LocalAssistant, MODELS} from './assistant.js';
 import {extractMessages,parseExtractedPassages,triageMessages,parseTriageDraft} from './ai-filter.js';
@@ -10,7 +13,7 @@ import {clientReport, clientReportMarkdown} from './report.js';
 import {ATTACK_VERSION,ATTACK_DOMAINS,getAttackCatalog,loadAttackCatalog,listTacticTechniques,techniqueById} from './attack-catalog.js';
 
 const app = document.querySelector('#app');
-const pages = {intelligence:'Intelligence dashboard',combined:'Combined assessment',about:'About Zidane',overview:'Home',guide:'Project guide',attackLibrary:'ATT&CK library',example:'Worked example',sources:'Source reports',evidence:'Add evidence',cases:'Saved cases',analysis:'Analyze reports',review:'Review findings',configuration:'Profile & rules',validation:'Compare analyses',exports:'Export & share'};
+const pages = {intelligence:'Intelligence dashboard',combined:'Combined assessments',about:'About Zidane',overview:'Home',guide:'Project guide',attackLibrary:'ATT&CK library',example:'Worked example',sources:'Source reports',evidence:'Add evidence',cases:'Saved cases',analysis:'Analyze reports',review:'Review findings',configuration:'Profile & rules',validation:'Compare analyses',exports:'Export & share'};
 const paths = {
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  book:'M4 3h13a3 3 0 0 1 3 3v15H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3M6 17h14M7 7h8M7 11h6',
@@ -61,7 +64,7 @@ const assistantModels=[['cloud','OpenAI (recommended)'],...MODELS.map(m=>[m.id,'
 const triageAi={pending:false,context:null,model:null,status:'',answer:'',meta:'',models:assistantModels};
 ui.triageCapacity='5';ui.triageFilter='all';
 ui.triageWeights={...DEFAULT_WEIGHTS};try{ui.triageWeights=safeWeights(JSON.parse(localStorage.getItem('zidane-triage-weights-v1')||'null'));}catch{}
-ui.combinedSelection=null;ui.combinedIncludeDrafts=true;
+ui.combinedSelection=null;ui.combinedIncludeDrafts=true;ui.combinedTab='build';ui.combinedSavedId=null;
 const combinedAi={pending:false,status:'',draft:null,signature:''};
 function saveWeights(weights){
  ui.triageWeights=validateWeights(weights);let persisted=true;
@@ -73,10 +76,28 @@ function intelligenceView(){return buildIntelligence(repo(),ui.triageCapacity,ui
 function combinedView(){const v=intelligenceView();return buildCombined(v,ui.combinedSelection,ui.combinedIncludeDrafts);}
 function combinedSignature(v){return JSON.stringify(v);}
 function currentCombinedDraft(v){return combinedAi.signature===combinedSignature(v)?combinedAi.draft:null;}
+function exampleFile(){const {view,draft}=combinedExample();return {title:'Volt Typhoon + Sandworm — combined worked example',origin:'worked-example',created_at:'2026-12-07T00:00:00Z',view,draft,cases:[],analyses:[]};}
+function savedCombined(id=ui.combinedSavedId){const file=archiveReports(state).find(x=>x.id===id);if(!file)throw Error('This saved report is no longer available.');return file;}
 function combinedPage(){
- const all=intelligenceView(),v=buildCombined(all,ui.combinedSelection,ui.combinedIncludeDrafts);
- return '<div class="intelligence-dashboard">'+combinedHtml(v,all.adversaries,{pending:combinedAi.pending,status:combinedAi.status,draft:currentCombinedDraft(v)},{h,head,stats,btn,empty,table,badge})+'</div>';
+ const H={h,head,stats,btn,empty,table,badge};
+ const tabs='<div class="tabs" role="tablist" aria-label="Combined assessment area">'+[['build','Build assessment'],['example','Worked example'],['saved','Saved & imported reports']].map(([key,label])=>'<button type="button" class="tab '+(ui.combinedTab===key?'active':'')+'" role="tab" aria-selected="'+(ui.combinedTab===key)+'" data-action="combined-tab" data-tab="'+key+'">'+label+'</button>').join('')+'</div>';
+ let body;
+ if(ui.combinedTab==='example')body=snapshotHtml(exampleFile(),H,{example:true});
+ else if(ui.combinedTab==='saved')body=ui.combinedSavedId&&archiveReports(state).some(x=>x.id===ui.combinedSavedId)?btn('Back to saved reports','combined-tab','data-tab="saved"','small')+snapshotHtml(savedCombined(),H):archiveHtml(archiveReports(state),ui.imports,H);
+ else{const all=intelligenceView(),v=buildCombined(all,ui.combinedSelection,ui.combinedIncludeDrafts);body=combinedHtml(v,all.adversaries,{pending:combinedAi.pending,status:combinedAi.status,draft:currentCombinedDraft(v)},H);}
+ return '<div class="intelligence-dashboard combined-area">'+tabs+body+'</div>';
 }
+async function activeCombinedFile({support=true}={}){
+ if(ui.combinedTab==='example'){const f=exampleFile();return makeCombinedFile(f.view,f.draft,null,{title:f.title,origin:'worked-example'});}
+ if(ui.combinedTab==='saved'&&ui.combinedSavedId)return savedCombined();
+ const v=combinedView();if(!v.campaigns.length)throw Error('Select at least one campaign.');
+ return makeCombinedFile(v,currentCombinedDraft(v),support?repo():null);
+}
+async function saveCombinedFile(file,{open=true}={}){
+ return commit(async r=>addArchivedReport(r.state,file),'Combined assessment saved on this device.',result=>{if(open&&ui.page==='combined'){ui.combinedTab='saved';ui.combinedSavedId=result.id;}});
+}
+function shareCombinedFile(file){download('zidane_'+file.id+'.json',C.jsonText(file));notify('Shareable report downloaded. Your teammate can import this JSON in Zidane.');}
+
 async function generateCombined(){
  if(combinedAi.pending||triageAi.pending||assistant.running||assistantState.pending||filterBusy||websiteBusy){notify('Finish the active AI request first.',true);return;}
  const v=combinedView();
@@ -91,6 +112,7 @@ async function generateCombined(){
   const draft=validateSynthesis(result.draft,payload);
   if(combinedSignature(combinedView())!==signature){combinedAi.status='Selection or saved evidence changed. Generate a new assessment.';return;}
   combinedAi.draft=draft;combinedAi.status='Draft ready. Verify the evidence references before sharing.';
+  const file=await makeCombinedFile(v,draft,repo());await saveCombinedFile(file,{open:false});
  }catch(error){combinedAi.status=error.message||'AI synthesis failed.';notify(combinedAi.status,true);}
  finally{combinedAi.pending=false;if(ui.page==='combined'&&!ui.modal&&!dirty)render();}
 }
@@ -748,11 +770,11 @@ function validationPage(embedded=false) {
 
 function exportsPage() {
  const all=records('run');if(!all.some(r=>r.id===ui.exportRun))ui.exportRun=(all.find(r=>C.mispReadiness(C.buildBundle(repo(),r.id,true)).ready)??all[0])?.id??null;
- let out=head('Sharing','Export & share','Download a reviewed MISP event, share an analysis with a teammate, or back up your work.');
+ let out=head('Sharing','Export & share','Download a reviewed MISP event, share an analysis with a teammate, or back up your work.')+`<section class="panel"><h2>Share all case reports at once</h2><p>One JSON file includes frozen cases and their analyses. Import it into another browser without replacing existing work.</p><div class="row">${btn('Download all reports','export-report-pack','','primary','download')}${btn('Combined assessments','navigate','data-page="combined"','small')}</div></section>`;
  if(ui.exportRun){const bundle=C.buildBundle(repo(),ui.exportRun,ui.reviewedExport),run=bundle.run;
   out+=`<div class="toolbar">${select('export-run','Choose a case to share',all.map(r=>[r.id,runLabel(r)]),run.id,'data-change="export-run"')}</div>${mispExportCard(run.id)}<section class="panel"><h2>Share with a teammate</h2><p>Download a Zidane analysis file so a teammate can review your work in their own browser. This is not a MISP event.</p><div class="button-row">${btn('Download analysis JSON','export-analysis-share','data-id="'+h(run.id)+'"','primary','download')}${btn('Download neutral case','export-case','data-id="'+h(run.baseline_id)+'"','small','download')}</div><p class="small">${run.status==='complete'?'Completed analysis; ready for a different reviewer.':'Draft analysis; finish it before requesting independent review.'}</p></section><section class="panel"><details><summary>Other report and data formats</summary><div class="details-content"><div class="row">${check('reviewed_view','Use the latest reviewer decisions where available',ui.reviewedExport)}${badge(run.status)}</div>${run.status!=='complete'?alert('Draft export: unassessed evidence and incomplete answers remain explicit.','warning'):''}${bundle.quality.summary_affected_by_review_changes?alert('Reviewer decisions changed. Recheck the frozen summary before using it for the client.','warning'):''}<div class="export-list">${[['Complete analysis JSON','Frozen evidence, decisions and audit records.','json'],['Spreadsheet CSV','One row per evidence passage.','csv'],['Markdown report','Sources, reasoning, findings and unknowns.','md']].map(([t,p,type])=>`<div class="export-row"><div><h3>${t}</h3><p>${p}</p></div>${btn('Download '+type.toUpperCase(),'export-run-file',`data-format="${type}"`,'small','download')}</div>`).join('')}</div><details><summary>Preview detailed report</summary><pre>${h(C.markdownText(bundle))}</pre></details></div></details></section>`;
  }else out+=`<section class="panel">${empty('No analyses to export yet','Start a blank run or import an existing analysis. You can back up the workspace at any time.')}</section>`;
- out+=`<hr class="separator"><div class="section-head"><div><h2>Move your workspace between browsers</h2><p>Saving happens on this device. Files make your work portable.</p></div></div><div class="split"><section class="panel" id="import-panel"><div class="eyebrow">Import case / analysis / backup</div><h2>Continue from an exported file</h2><p class="small">Import a neutral case to start independently, a completed run for review or comparison, or a complete browser backup to restore your workspace.</p><div class="import-drop"><label for="import-files">Choose Zidane JSON files</label><input id="import-files" type="file" accept=".json,application/json" multiple><p>Processed locally · nothing is uploaded · up to 50 MB per file</p></div>${ui.imports.length?`<ul class="import-files">${ui.imports.map(f=>`<li><strong>${h(f.name)}</strong><br><span class="hint">${h(f.payload.schema??'Unknown format')}</span></li>`).join('')}</ul>${btn(ui.imports[0].payload.schema==='zidane.frontend.workspace.v1'?'Restore browser backup':'Import files','import-files','','primary','upload')}`:''}<details class="paste-import"><summary>Or paste exported JSON</summary><div class="details-content"><form data-form="paste-import">${field('json','Paste Zidane case, analysis, or workspace JSON','',{rows:8,code:true,required:true})}<button type="submit" class="btn small">Check pasted JSON</button></form></div></details><p class="flow-note">Case and run imports merge into the current workspace. Conflicting frozen inputs or different versions of the same run ID are rejected. A complete backup restores the entire workspace after confirmation.</p></section><section class="panel"><div class="eyebrow">Complete workspace backup</div><h2>Keep a copy of your work</h2><p class="small">Download all sources, evidence, profile versions, frozen cases, analyses, reviews and history as a single JSON file.</p>${btn('Download workspace backup','backup','','','download')}<hr class="separator"><h3>Sharing with a second analyst</h3><ol class="small"><li>Download a neutral case above, or from Home → All saved case versions.</li><li>Have the other analyst import it in their browser.</li><li>Each person creates and completes their own run.</li><li>Import the completed run JSON files to review and compare.</li></ol><p class="flow-note">Analyst and reviewer names are self-declared labels. Browser storage is local; the app does not provide shared accounts or a live team database.</p></section></div>`;
+ out+=`<hr class="separator"><div class="section-head"><div><h2>Move your workspace between browsers</h2><p>Saving happens on this device. Files make your work portable.</p></div></div><div class="split"><section class="panel" id="import-panel"><div class="eyebrow">Import case / analysis / backup</div><h2>Continue from an exported file</h2><p class="small">Import a combined report, a complete case report pack, a neutral case, an analyst run, or a browser backup.</p><div class="import-drop"><label for="import-files">Choose Zidane JSON files</label><input id="import-files" type="file" accept=".json,application/json" multiple><p>Processed locally · nothing is uploaded · up to 50 MB per file</p></div>${ui.imports.length?`<ul class="import-files">${ui.imports.map(f=>`<li><strong>${h(f.name)}</strong><br><span class="hint">${h(f.payload.schema??'Unknown format')}</span></li>`).join('')}</ul>${btn(ui.imports[0].payload.schema==='zidane.frontend.workspace.v1'?'Restore browser backup':'Import files','import-files','','primary','upload')}`:''}<details class="paste-import"><summary>Or paste exported JSON</summary><div class="details-content"><form data-form="paste-import">${field('json','Paste Zidane case, analysis, or workspace JSON','',{rows:8,code:true,required:true})}<button type="submit" class="btn small">Check pasted JSON</button></form></div></details><p class="flow-note">Combined reports open as saved snapshots. Report packs, cases and analyses merge into the current workspace; conflicting records are rejected. A complete backup restores the entire workspace after confirmation.</p></section><section class="panel"><div class="eyebrow">Complete workspace backup</div><h2>Keep a copy of your work</h2><p class="small">Download all sources, evidence, profile versions, frozen cases, analyses, reviews and history as a single JSON file.</p>${btn('Download workspace backup','backup','','','download')}<hr class="separator"><h3>Sharing with a second analyst</h3><ol class="small"><li>Download a neutral case above, or from Home → All saved case versions.</li><li>Have the other analyst import it in their browser.</li><li>Each person creates and completes their own run.</li><li>Import the completed run JSON files to review and compare.</li></ol><p class="flow-note">Analyst and reviewer names are self-declared labels. Browser storage is local; the app does not provide shared accounts or a live team database.</p></section></div>`;
  return out;
 }
 
@@ -1192,7 +1214,15 @@ document.addEventListener('click',async event=>{
   else if(action==='backup')backup();
   else if(action==='reset-weights'){saveWeights({...DEFAULT_WEIGHTS});}
   else if(action==='generate-combined'){await generateCombined();}
-  else if(action==='export-combined'){const v=combinedView();download('zidane_combined_threat_assessment.md',combinedMarkdown(v,currentCombinedDraft(v)),'text/markdown;charset=utf-8');notify('Combined assessment downloaded.');}
+  else if(action==='combined-tab'){if(!['build','example','saved'].includes(target.dataset.tab))return;ui.combinedTab=target.dataset.tab;ui.combinedSavedId=null;render();window.scrollTo({top:0});}
+  else if(action==='open-combined-saved'){savedCombined(id);ui.combinedTab='saved';ui.combinedSavedId=id;render();window.scrollTo({top:0});}
+  else if(action==='save-combined'||action==='save-combined-example'){await saveCombinedFile(await activeCombinedFile());}
+  else if(action==='download-saved-combined'){shareCombinedFile(savedCombined(id));}
+  else if(action==='export-combined-json'){shareCombinedFile(await activeCombinedFile());}
+  else if(action==='export-report-pack'){download('zidane_all_reports.json',C.jsonText(await makeReportPack(repo())));notify('All case reports downloaded as one importable file.');}
+  else if(action==='merge-combined-cases'){const file=savedCombined(id);await commit(r=>mergeSupportingFiles(r,file,actor),'Supporting cases and analyses imported. Existing conflicting records were not overwritten.',()=>{ui.combinedTab='build';ui.combinedSelection=null;ui.combinedSavedId=null;});}
+  else if(action==='print-combined'){printSnapshot(await activeCombinedFile({support:false}));}
+  else if(action==='export-combined'){const file=await activeCombinedFile({support:false});download('zidane_combined_threat_assessment.md',reportText(file),'text/markdown;charset=utf-8');notify('Combined assessment downloaded.');}
   else if(action==='export-triage'){download('zidane_intelligence_triage.json',C.jsonText(exportIntelligence(intelligenceView())));notify('Local triage and cross-report context exported. No MISP server contacted.');}
   else if(action==='print-client-report')window.print();
   else if(action==='download-client-report'&&ui.runId){const report=clientReport(C.buildBundle(repo(),ui.runId,true));download('zidane_case_report.md',clientReportMarkdown(report),'text/markdown;charset=utf-8');}
@@ -1280,7 +1310,7 @@ document.addEventListener('change',async event=>{
   }
   if(target.id==='import-files'){
    const selected=[...target.files];if(!selected.length)return;if(!allowLeave()){target.value='';return;}
-   const imported=[];for(const file of selected){if(file.size>50*1024*1024)throw new Error('Choose JSON files no larger than 50 MB.');const payload=JSON.parse(await file.text());if(!['zidane.frontend.workspace.v1','zidane.case.v1','zidane.run.v1'].includes(payload.schema))throw new Error(`${file.name} is not a supported Zidane workspace, case or analysis export.`);imported.push({name:file.name,payload});}
+   const imported=[];for(const file of selected){if(file.size>50*1024*1024)throw new Error('Choose JSON files no larger than 50 MB.');const payload=JSON.parse(await file.text());if(!SHARE_SCHEMAS.includes(payload.schema))throw new Error(`${file.name} is not a supported Zidane report, case, analysis or workspace export.`);imported.push({name:file.name,payload});}
    if(imported.some(f=>f.payload.schema==='zidane.frontend.workspace.v1')&&imported.length>1)throw new Error('Restore one complete workspace backup at a time. Case and analysis files can be imported together.');
    stageImportFiles(imported);return;
   }
@@ -1293,8 +1323,8 @@ document.addEventListener('change',async event=>{
  }catch(error){notify(error.message,true);}
 });
 function stageImportFiles(items) {
- const schemas=['zidane.frontend.workspace.v1','zidane.case.v1','zidane.run.v1'];
- for(const item of items)if(!item.payload||typeof item.payload!=='object'||!schemas.includes(item.payload.schema))throw new Error('Choose a supported Zidane workspace, case, or analyst JSON export.');
+ const schemas=SHARE_SCHEMAS;
+ for(const item of items)if(!item.payload||typeof item.payload!=='object'||!schemas.includes(item.payload.schema))throw new Error('Choose a supported Zidane report, workspace, case, or analyst JSON export.');
  if(items.some(i=>i.payload.schema==='zidane.frontend.workspace.v1')&&items.length>1)throw new Error('Restore one full workspace backup at a time.');
  ui.imports=items;dirty=false;render();notify('JSON checked. Use the import button to add it to this browser.');
 }
@@ -1302,11 +1332,11 @@ async function importSelected() {
  if(!ui.imports.length)throw new Error('Choose an exported JSON file first.');
  const selected=ui.imports;
  if(selected[0].payload.schema==='zidane.frontend.workspace.v1'){
-  await C.validateWorkspace(selected[0].payload);
+  await C.validateWorkspace(selected[0].payload);await validateArchive(selected[0].payload);
   if(!window.confirm('Restore this complete backup? It will replace this browser’s current workspace. Download a current backup first if you need to preserve both.'))return;
   if(busy)return;busy=true;
   try{const saved=await storage.save(C.clone(selected[0].payload),envelope.revision);envelope=saved;state=saved.workspace;ui.imports=[];otherTab=false;dirty=false;channel?.postMessage({revision:saved.revision});render();notify('Workspace restored from the validated browser backup.');}finally{busy=false;}
- }else await commit(async r=>{let result;for(const file of selected)result=await C.importInterchange(r,file.payload,actor);return result;},'Files imported. Frozen inputs and initial analyst decisions were checked.',result=>{ui.imports=[];if(result?.run_id)ui.exportRun=result.run_id;});
+ }else await commit(async r=>{let result=null,combinedId=null;for(const file of selected){const p=file.payload;if(p.schema===COMBINED_SCHEMA){const saved=await addArchivedReport(r.state,p);combinedId=saved.id;}else if(p.schema===PACK_SCHEMA)result=await mergeSupportingFiles(r,p,actor);else result=await C.importInterchange(r,p,actor);}return {result,combinedId};},'Files imported and validated. Existing conflicting records were not overwritten.',({result,combinedId})=>{ui.imports=[];if(result?.run_id)ui.exportRun=result.run_id;if(combinedId){ui.page='combined';ui.combinedTab='saved';ui.combinedSavedId=combinedId;location.hash='/combined';}});
 }
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 document.addEventListener('toggle',event=>{const el=event.target;if(!el.isConnected||!el.matches('details[data-workflow-detail]'))return;ui[el.dataset.workflowDetail]=el.open;if(el.dataset.workflowDetail==='attackBrowseOpen'&&el.open&&isAttackView())ensureAttackCatalog();},true);
