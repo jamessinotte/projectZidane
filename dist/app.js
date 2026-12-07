@@ -67,11 +67,10 @@ ui.triageCapacity='5';ui.triageFilter='all';
 ui.triageWeights={...DEFAULT_WEIGHTS};try{ui.triageWeights=safeWeights(JSON.parse(localStorage.getItem('zidane-triage-weights-v1')||'null'));}catch{}
 ui.combinedSelection=null;ui.combinedIncludeDrafts=true;ui.combinedTab='build';ui.combinedSavedId=null;
 const combinedAi={pending:false,status:'',draft:null,signature:''};
-function saveWeights(weights){
- ui.triageWeights=validateWeights(weights);let persisted=true;
- try{localStorage.setItem('zidane-triage-weights-v1',JSON.stringify(ui.triageWeights));}catch{persisted=false;}
- ui.weightsOpen=true;dirty=false;combinedAi.draft=null;combinedAi.status='';render();
- notify(persisted?'Review weights saved on this device. Dispositions are unchanged.':'Weights updated for this session only. Browser storage is unavailable.',!persisted);
+function applyWorkspaceWeights(){ui.triageWeights=safeWeights(state.triage_weights??DEFAULT_WEIGHTS);combinedAi.draft=null;combinedAi.status='';}
+async function saveWeights(weights){
+ const validated=validateWeights(weights);
+ await commit(r=>{r.state.triage_weights=C.clone(validated);return validated;},storage.persistent?'Review weights saved on this device. Dispositions are unchanged.':'Review weights updated for this session only.',result=>{ui.triageWeights=result;ui.weightsOpen=true;combinedAi.draft=null;combinedAi.status='';});
 }
 function intelligenceView(){return buildIntelligence(repo(),ui.triageCapacity,ui.triageWeights);}
 function combinedView(){const v=intelligenceView();return buildCombined(v,ui.combinedSelection,ui.combinedIncludeDrafts);}
@@ -188,7 +187,7 @@ async function commit(callback,message,after) {
 function download(filename,content,type='application/json') {
  const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
 }
-function backup(){download('zidane_workspace_backup.json',C.jsonText(state));notify('Workspace backup downloaded. Keep this file to move your work to another browser.');}
+function backup(){download('zidane_workspace_backup.json',C.jsonText({...state,triage_weights:ui.triageWeights}));notify('Workspace backup downloaded. Keep this file to move your work to another browser.');}
 function head(eyebrow,heading,description,actions='') {return `<header class="page-head"><div><h1>${h(heading)}</h1><p>${h(description)}</p></div>${actions?`<div class="head-actions">${actions}</div>`:''}</header>`;}
 function tabs(choices,current,group){return `<div class="tabs" role="tablist" aria-label="${h(group)}">${choices.map(([key,label])=>`<button type="button" class="tab ${current===key?'active':''}" role="tab" aria-selected="${current===key}" data-action="tab" data-group="${group}" data-tab="${key}">${h(label)}</button>`).join('')}</div>`;}
 function stats(items){return `<div class="stats">${items.map(([label,value,foot,symbol])=>`<div class="stat"><div class="stat-label">${h(label)}${icon(symbol??'file')}</div><div class="stat-value">${h(value)}</div><div class="stat-foot">${h(foot??'')}</div></div>`).join('')}</div>`;}
@@ -915,7 +914,7 @@ function aiDraftHtml(d,b,model){
 }
 
 async function requestFilter(task,payload,panel){
- if(combinedAi.pending||filterBusy||assistant.running||assistantState.pending||triageAi.pending)throw Error('Finish the current AI request first.');
+ if(activeDiscovery||combinedAi.pending||filterBusy||assistant.running||assistantState.pending||triageAi.pending)throw Error('Finish the current AI request first.');
  const engine=panel.querySelector('[name="ai-filter-engine"]').value;
  const status=panel.querySelector('[data-ai-filter-status]');
  const buttons=[...panel.querySelectorAll('[data-action="ai-extract"],[data-action="ai-filter"],[data-action="ai-read-url"]')];
@@ -925,7 +924,7 @@ async function requestFilter(task,payload,panel){
   if(engine==='cloud'){
    setStatus('Sending selected evidence to OpenAI…');
    let response;
-   try{response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,...payload})});}catch{throw Error('The cloud AI service could not be reached. Try the on-device option.');}
+   try{response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task,...payload}),signal:AbortSignal.timeout(55000)});}catch{throw Error('The cloud AI service could not be reached. Try the on-device option.');}
    const result=await response.json().catch(()=>({error:'Cloud AI is not available on this host.'}));
    if(!response.ok){throw Error(result.error||'AI request failed.');}
    if(!result.draft)throw Error('No usable draft was returned.');
@@ -1121,13 +1120,13 @@ async function askCaseAI({baseline,candidateIds,question,model,onProgress=()=>{}
  const sources=Object.fromEntries(candidates.map(c=>[c.source_id,baseline.sources[c.source_id]]));
  const context={campaign:baseline.campaign,profile:baseline.profile,ruleset:baseline.ruleset,sources,candidates};
  onProgress({text:'Sending selected evidence to OpenAI…'});
- const response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'ask',baseline:context,candidateIds:ids,question})});
+ const response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'ask',baseline:context,candidateIds:ids,question}),signal:AbortSignal.timeout(55000)});
  const result=await response.json().catch(()=>({error:'Cloud AI is unavailable on this host.'}));
  if(!response.ok||typeof result.draft?.answer!=='string'||!result.draft.answer.trim())throw Error(result.error||'No usable AI draft was returned.');
  return result.draft.answer.trim();
 }
 async function analyzeWithAssistant(form, values) {
- if(combinedAi.pending||assistantState.pending||triageAi.pending||filterBusy||assistant.running){notify('Finish the current AI request first.',true);return;}
+ if(websiteBusy||combinedAi.pending||assistantState.pending||triageAi.pending||filterBusy||assistant.running){notify('Finish the current AI request first.',true);return;}
  const panel=form.closest('.assistant-panel'),runId=panel.dataset.run,candidateId=panel.dataset.candidate||null,section=panel.dataset.section||'evidence';
  const run=repo().get('run',runId).data,baseline=data('baseline',run.baseline_id);
  const scope=values['assistant-scope'], ids=scope==='case'?baseline.candidates.map(c=>c.id):[scope==='passage'?candidateId:scope];
@@ -1162,7 +1161,7 @@ document.addEventListener('submit',async event=>{
  const values=Object.fromEntries(new FormData(form)),revision=Number(values.revision??0),kind=form.dataset.form;
  if(kind==='assistant'){await analyzeWithAssistant(form,values);return;}
  if(kind==='triage-ai'){try{await analyzeTriage(form,values);}catch(error){notify(error.message,true);}return;}
- if(kind==='triage-weights'){try{saveWeights(Object.fromEntries(Object.keys(DEFAULT_WEIGHTS).map(k=>[k,values[k]===''?NaN:Number(values[k])])));}catch(error){notify(error.message,true);}return;}
+ if(kind==='triage-weights'){try{await saveWeights(Object.fromEntries(Object.keys(DEFAULT_WEIGHTS).map(k=>[k,values[k]===''?NaN:Number(values[k])])));}catch(error){notify(error.message,true);}return;}
  if(kind==='attack-add'){
    const summary=document.querySelector('form[data-form="summary"] [name="q3"]');
    const saved=data('run',values.run_id).summary['3']??'';
@@ -1230,7 +1229,7 @@ document.addEventListener('click',async event=>{
   else if(action==='open-attack')navigate('analysis',{analysisTab:'attack',runId:ownRuns()[0]?.id??null});
   else if(action==='toggle-menu'){ui.mobileMenu=!ui.mobileMenu;document.querySelector('#workspace-navigation')?.classList.toggle('open',ui.mobileMenu);target.setAttribute('aria-expanded',String(ui.mobileMenu));}
   else if(action==='backup')backup();
-  else if(action==='reset-weights'){saveWeights({...DEFAULT_WEIGHTS});}
+  else if(action==='reset-weights'){await saveWeights({...DEFAULT_WEIGHTS});}
   else if(action==='generate-combined'){await generateCombined();}
   else if(action==='combined-tab'){if(!['build','example','saved'].includes(target.dataset.tab)||!allowLeave())return;ui.combinedTab=target.dataset.tab;ui.combinedSavedId=null;render();window.scrollTo({top:0});}
   else if(action==='open-combined-saved'){savedCombined(id);ui.combinedTab='saved';ui.combinedSavedId=id;render();window.scrollTo({top:0});}
@@ -1297,7 +1296,7 @@ document.addEventListener('click',async event=>{
    const comparison=C.compareRuns(repo(),ui.leftRun,ui.rightRun),logs=records('disagreement').map(r=>r.data).filter(d=>[d.left_run,d.right_run].includes(ui.leftRun)&&[d.left_run,d.right_run].includes(ui.rightRun));download('zidane_comparison.json',C.jsonText({...comparison,disagreements:logs}));
   }else if(action==='import-files')await importSelected();
   else if(action==='reload'){
-   if(!allowLeave())return;const current=await storage.load();if(current){envelope=current;state=current.workspace;otherTab=false;dirty=false;render();notify('Loaded the current saved workspace.');}
+   if(!allowLeave())return;const current=await storage.load();if(current){envelope=current;state=current.workspace;applyWorkspaceWeights();otherTab=false;dirty=false;render();notify('Loaded the current saved workspace.');}
   }
  }catch(error){notify(error.message,true);}
 });
@@ -1350,15 +1349,15 @@ async function importSelected() {
  if(!ui.imports.length)throw new Error('Choose an exported JSON file first.');
  const selected=ui.imports;
  if(selected[0].payload.schema==='zidane.frontend.workspace.v1'){
-  await C.validateWorkspace(selected[0].payload);await validateArchive(selected[0].payload);
+  await C.validateWorkspace(selected[0].payload);await validateArchive(selected[0].payload);if(selected[0].payload.triage_weights!==undefined)validateWeights(selected[0].payload.triage_weights);
   if(!window.confirm('Restore this complete backup? It will replace this browser’s current workspace. Download a current backup first if you need to preserve both.'))return;
   if(busy)return;busy=true;
-  try{const saved=await storage.save(C.clone(selected[0].payload),envelope.revision);envelope=saved;state=saved.workspace;ui.imports=[];otherTab=false;dirty=false;channel?.postMessage({revision:saved.revision});render();notify('Workspace restored from the validated browser backup.');}finally{busy=false;}
+  try{const saved=await storage.save(C.clone(selected[0].payload),envelope.revision);envelope=saved;state=saved.workspace;applyWorkspaceWeights();ui.imports=[];otherTab=false;dirty=false;channel?.postMessage({revision:saved.revision});render();notify('Workspace restored from the validated browser backup.');}finally{busy=false;}
  }else await commit(async r=>{let result=null,combinedId=null;for(const file of selected){const p=file.payload;if(p.schema===COMBINED_SCHEMA){const saved=await addArchivedReport(r.state,p);combinedId=saved.id;}else if(p.schema===PACK_SCHEMA)result=await mergeSupportingFiles(r,p,actor);else result=await C.importInterchange(r,p,actor);}return {result,combinedId};},'Files imported and validated. Existing conflicting records were not overwritten.',({result,combinedId})=>{ui.imports=[];if(result?.run_id)ui.exportRun=result.run_id;if(combinedId){ui.page='combined';ui.combinedTab='saved';ui.combinedSavedId=combinedId;location.hash='/combined';}});
 }
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 document.addEventListener('toggle',event=>{const el=event.target;if(!el.isConnected||!el.matches('details[data-workflow-detail]'))return;ui[el.dataset.workflowDetail]=el.open;if(el.dataset.workflowDetail==='attackBrowseOpen'&&el.open&&isAttackView())ensureAttackCatalog();},true);
-window.addEventListener('hashchange',()=>{const requested=location.hash.slice(2);if(requested===ui.page)return;if(!(requested in pages))return;if(!allowLeave()){history.replaceState(null,'',`#/${ui.page}`);return;}cancelDiscovery();const next=workflowPage(requested);Object.assign(ui,next.options,{page:next.page,modal:null,mobileMenu:false});if(next.page!==requested)history.replaceState(null,'',`#/${next.page}`);dirty=false;render();});
+window.addEventListener('hashchange',()=>{const requested=location.hash.slice(2);if(requested===ui.page)return;if(!(requested in pages))return;if(busy){history.replaceState(null,'',`#/${ui.page}`);return;}if(!allowLeave()){history.replaceState(null,'',`#/${ui.page}`);return;}cancelDiscovery();const next=workflowPage(requested);Object.assign(ui,next.options,{page:next.page,modal:null,mobileMenu:false});if(next.page!==requested)history.replaceState(null,'',`#/${next.page}`);dirty=false;render();});
 
 async function boot(){
  try{
@@ -1370,7 +1369,7 @@ async function boot(){
    try{const response=await fetch(new URL('./seed.json',import.meta.url));if(response.ok){const updated=C.clone(envelope.workspace);if(await C.addBriefStarterCases(updated,await response.json()))envelope=await storage.save(updated,envelope.revision);}}
    catch(error){if(error instanceof StaleWorkspaceError)envelope=await storage.load();else console.warn('Could not add updated starter cases:',error);}
   }
-  state=envelope.workspace;const next=workflowPage(ui.page);if(next.page!==ui.page){Object.assign(ui,next.options,{page:next.page});history.replaceState(null,'',`#/${next.page}`);}render();
+  state=envelope.workspace;if(state.triage_weights===undefined){const migrated=C.clone(state);migrated.triage_weights=C.clone(ui.triageWeights);try{envelope=await storage.save(migrated,envelope.revision);state=envelope.workspace;}catch(error){if(error instanceof StaleWorkspaceError){envelope=await storage.load();state=envelope.workspace;}else console.warn('Could not save review settings:',error);}}applyWorkspaceWeights();const next=workflowPage(ui.page);if(next.page!==ui.page){Object.assign(ui,next.options,{page:next.page});history.replaceState(null,'',`#/${next.page}`);}render();
  }catch(error){app.innerHTML=`<div class="boot"><span class="boot-symbol">Z</span><h1>The workspace could not open</h1><p>${h(error.message)}</p><p>Refresh the page to try again. Existing browser data has not been cleared.</p></div>`;}
 }
 boot();
