@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "buildCommand": "npm run verify:deployment",
-  "installCommand": "",
+  "installCommand": "npm ci --ignore-scripts --include=dev",
   "outputDirectory": "dist",
   "functions": {
     "api/ai.js": {
