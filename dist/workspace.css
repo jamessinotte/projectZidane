@@ -249,3 +249,28 @@ table{font-size:.87rem}thead{background:#f7f7f8}th{font-size:.73rem;color:#686a6
 .draft-workbench .assessment-steps{margin:12px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .draft-workbench .assessment-steps button{width:100%;min-width:0;font-size:.82rem}
 @media(max-width:650px){.draft-workbench .assessment-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.draft-workbench .evidence-box{padding:9px}.assessment-ai-bar{align-items:stretch}.assessment-ai-bar>.btn{justify-content:center}}
+
+
+/* Attack methods: two clear steps rather than parallel analysis tools. */
+.attack-methods-workspace{display:grid;gap:12px}
+.attack-methods-panel{margin:0}
+.attack-methods-panel h2{margin:0 0 6px;font-size:1.1rem}
+.attack-methods-panel .section-head{margin-bottom:12px}
+.attack-methods-panel .recorded-technique{border:1px solid #dae5ee;border-radius:7px;background:#fff;margin:8px 0;padding:12px;overflow-wrap:anywhere}
+.recorded-technique-header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.recorded-technique-header strong{font-size:.96rem;color:#254b6d}
+.recorded-technique-header p{margin:3px 0}
+.recorded-technique>details{border-top:1px solid #e2eaf2;padding-top:9px;margin-top:9px;font-size:.85rem}
+.recorded-technique-source{padding:10px 0;border-bottom:1px solid #e3ebf3}
+.recorded-technique-source:last-child{border-bottom:0;padding-bottom:2px}
+.recorded-technique-source blockquote{white-space:pre-wrap;margin:7px 0 9px;background:#f4f8fc;border-left:3px solid #83b5db;padding:8px 11px;font-size:.86rem}
+.case-technique-search{margin:14px 0 10px}
+.attack-search-options{margin-top:10px;font-size:.84rem}
+.attack-search-options .field{margin-top:8px}
+.attack-manual,.attack-extra-help{background:#fff;border:1px solid #dce5ed;border-radius:7px;padding:11px 13px;margin:10px 0}
+.attack-manual>summary,.attack-extra-help>summary{font-size:.85rem;font-weight:650;color:#294f70}
+.attack-manual[open]>.attack-picker{margin:12px 0 0;box-shadow:none;border:0;padding:0}
+.attack-summary-ai{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0 10px}
+.attack-summary-ai p{margin:0;flex:1;min-width:140px}
+.attack-saved-summary{white-space:pre-wrap}
+@media(max-width:650px){.recorded-technique-header{align-items:flex-start}.attack-summary-ai{align-items:flex-start;flex-direction:column}}
