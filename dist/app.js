@@ -166,7 +166,7 @@ function workflowPage(page,options={}){
  return route?{page:route[0],options:{...route[1],...options}}:{page,options};
 }
 
-function isAttackView(){return ui.page==='analysis'&&(ui.runId?ui.analysisTab==='attack':ui.attackBrowseOpen);}
+function isAttackView(){return ui.page==='analysis'&&(ui.runId?ui.analysisTab==='attack'&&ui.attackManualOpen:ui.attackBrowseOpen);}
 
 function aboutWorkflowPage(){
  return aboutPage()+workflowDetails('profileOpen','Company context for new cases','Update what is known about Zidane only when new project evidence becomes available. Existing cases retain the context they were created with.',configurationPage('profile',true))+workflowDetails('guideOpen','How to analyze a threat report','A short guide to evidence, relevance, decisions, and sharing.',guidePage(true));
@@ -532,7 +532,8 @@ function attackAiRows(record,b,candidateId,form=null){
   const entry=attackAiDrafts.get(attackDraftKey(record,b,c.id));if(!entry)return '';
   const existing=form&&form.querySelector('[name="candidate_id"]')?.value===c.id?splitList(form.querySelector('[name="attack_ids"]')?.value):record.data.assessments[c.id]?.attack_ids??[];
   const heading=candidateId?'':'<h4>'+h(c.title)+'</h4>';
-  const rows=entry.items.map(t=>'<article class="ai-technique-suggestion"><div class="ai-technique-head"><div><strong>'+h(t.id+' · '+t.name)+'</strong><p class="small">'+h(attackDomainName(t.domain))+' · ID checked in MITRE v'+h(t.version)+'</p></div>'+btn(existing.includes(t.id)?'Added':'Add technique','accept-ai-technique','data-id="'+h(t.id)+'" data-candidate="'+h(c.id)+'" data-domain="'+h(t.domain)+'" '+(existing.includes(t.id)?'disabled':''),'small primary','plus')+'</div><div class="ai-technique-evidence"><span class="evidence-label">Supporting words from this passage</span><blockquote>'+h(t.evidence_quote)+'</blockquote></div><p><strong>Why this may fit:</strong> '+h(t.reason)+'</p><details><summary>Official MITRE definition</summary><p>'+h(t.definition||'Read the official technique for its definition.')+'</p><a href="'+h(t.url)+'" target="_blank" rel="noopener noreferrer">Read '+h(t.id)+' on MITRE ↗</a></details></article>').join('');
+  const rows=entry.items.filter(t=>candidateId||!existing.includes(t.id)).map(t=>'<article class="ai-technique-suggestion"><div class="ai-technique-head"><div><strong>'+h(t.id+' · '+t.name)+'</strong><p class="small">'+h(attackDomainName(t.domain))+' · ID checked in MITRE v'+h(t.version)+'</p></div>'+btn(existing.includes(t.id)?'Added':'Add technique','accept-ai-technique','data-id="'+h(t.id)+'" data-candidate="'+h(c.id)+'" data-domain="'+h(t.domain)+'" '+(existing.includes(t.id)||activeAttackScan?'disabled':''),'small primary','plus')+'</div><div class="ai-technique-evidence"><span class="evidence-label">Supporting words from this passage</span><blockquote>'+h(t.evidence_quote)+'</blockquote></div><p><strong>Why this may fit:</strong> '+h(t.reason)+'</p><details><summary>Official MITRE definition</summary><p>'+h(t.definition||'Read the official technique for its definition.')+'</p><a href="'+h(t.url)+'" target="_blank" rel="noopener noreferrer">Read '+h(t.id)+' on MITRE ↗</a></details></article>').join('');
+  if(!candidateId&&!rows&&!entry.unavailable)return '';
   return '<div class="ai-technique-group">'+heading+(rows||'<p class="small">No catalog-validated suggestions for this passage. That does not prove no technique occurred.</p>')+(entry.unavailable?'<p class="small">The catalog was unavailable for '+entry.unavailable+' proposed mapping(s). Retry or choose a technique manually.</p>':'')+'</div>';
  }).join('');
 }
@@ -540,9 +541,8 @@ function attackAiPanel(record,b,candidateId=null){
  if(!b.candidates.length)return '';
  const scan=attackAiScans.get(attackScanKey(record,b)),pending=!!activeAttackScan;
  const fixed=candidateId?' data-candidate="'+h(candidateId)+'"':'';
- return '<section class="ai-review-card ai-technique-panel" data-attack-ai data-run="'+h(record.id)+'" data-fingerprint="'+h(b.fingerprint)+'"'+fixed+'><h3>Find ATT&CK techniques with AI</h3><p>Identify techniques from the original source words. Review the evidence and add only mappings you agree with.</p>'+
- (candidateId?'':select('ai-attack-scope','Which evidence should AI check?',[['all','All saved passages ('+b.candidates.length+')'],...b.candidates.map(c=>[c.id,c.title])],'all'))+
- '<div class="button-row">'+btn(pending?'Checking evidence…':'Find techniques with AI','find-ai-techniques',pending?'disabled':'','primary','compass')+'</div><p class="small">Uses OpenAI project credits and the selected public or approved source text. IDs are checked against MITRE’s official catalog; suggestions are not confirmed findings.</p><p class="small" data-attack-ai-status role="status" aria-live="polite">'+h(scan?.status??'')+'</p><div data-attack-ai-results>'+attackAiRows(record,b,candidateId)+'</div></section>';
+ return '<section class="ai-review-card ai-technique-panel '+(candidateId?'':'case-technique-search')+'" data-attack-ai data-run="'+h(record.id)+'" data-fingerprint="'+h(b.fingerprint)+'"'+fixed+'><h3>Find techniques with AI</h3><p>Search saved evidence for reported techniques. Review each suggestion before adding it.</p>'+
+ '<div class="button-row">'+btn(pending?'Checking evidence…':'Find techniques with AI','find-ai-techniques',pending?'disabled':'','primary','compass')+'</div>'+(candidateId?'':'<details class="attack-search-options"><summary>Choose specific evidence (optional)</summary>'+select('ai-attack-scope','Evidence to check',[['all','All saved passages ('+b.candidates.length+')'],...b.candidates.map(c=>[c.id,c.title])],'all')+'</details>')+'<p class="small">AI suggestions are checked against the MITRE catalog. You decide whether the source supports them.</p><p class="small" data-attack-ai-status role="status" aria-live="polite">'+h(scan?.status??'')+'</p><div data-attack-ai-results>'+attackAiRows(record,b,candidateId)+'</div></section>';
 }
 function refreshAttackAiPanels(){
  for(const panel of document.querySelectorAll('[data-attack-ai]')){
@@ -583,7 +583,7 @@ async function generateAttackAi(target){
    unavailable+=validated.unavailable.length;
    discarded+=parsed.rejected+validated.invalid.length+(Number.isInteger(result.draft?.rejected)&&result.draft.rejected>=0?result.draft.rejected:0);
   }
-  update('Checked '+checked+' of '+total+' passages. '+found+' catalog-validated suggestion(s).'+(skipped.length?' '+skipped.length+' passage(s) skipped because the original quotation was missing or too long.':'')+(discarded?' '+discarded+' unsupported or invalid suggestion(s) filtered out.':'')+(unavailable?' '+unavailable+' mapping(s) could not be catalog-checked; retry when MITRE is available.':'')+' Review and add the ones you agree with.');
+  update('Checked '+checked+' of '+total+' passages. '+found+' catalog-validated suggestion(s), including any already saved.'+(skipped.length?' '+skipped.length+' passage(s) skipped because the original quotation was missing or too long.':'')+(discarded?' '+discarded+' unsupported or invalid suggestion(s) filtered out.':'')+(unavailable?' '+unavailable+' mapping(s) could not be catalog-checked; retry when MITRE is available.':'')+' Review and add the ones you agree with.');
  }catch(error){
   update('Checked '+checked+' of '+total+' passages. '+(error?.message||'AI technique search failed.')+' Previously completed suggestions are still available. Retry or choose a technique manually.');
  }finally{activeAttackScan=null;filterBusy=false;refreshAttackAiPanels();}
@@ -603,7 +603,8 @@ async function acceptAttackAi(target){
   const selected=form.querySelector('[data-inline-attack-selected]');if(selected)selected.innerHTML=inlineAttackSelected(ids,notes.value);
   dirty=true;updateStorageStatus();refreshAttackAiPanels();notify('Technique added to the draft. Save your assessment to keep it.');
  }else{
-  if(!allowLeave())return;
+  const summaryDraft=captureAttackSummaryDraft();
+  if(!summaryDraft&&!allowLeave())return;
   await commit(r=>{
    const current=r.get('run',record.id),currentBaseline=r.get('baseline',current.data.baseline_id).data;
    if(currentBaseline.fingerprint!==b.fingerprint)throw Error('The case changed. Find fresh suggestions.');
@@ -611,7 +612,8 @@ async function acceptAttackAi(target){
    if(a.attack_ids.includes(row.id))throw Error('This technique is already recorded for this passage.');
    a.attack_ids=[...a.attack_ids,row.id];a.notes=[a.notes,techniqueNote(row)].filter(Boolean).join('\n');
    return C.saveAssessment(r,current.id,cid,a,actor,current.revision);
-  },'AI-suggested technique added to the draft case. Verify the evidence before sharing.');
+  },'AI-suggested technique added. Review the methods summary before sharing.');
+  restoreAttackSummaryDraft(summaryDraft);
  }
 }
 function inlineAttackPicker(a){
@@ -674,6 +676,17 @@ function updateInlineAttack(panel,action,id){
  idsField.value=ids.join(', ');panel.querySelector('[data-inline-attack-selected]').innerHTML=inlineAttackSelected(ids,notes.value);dirty=true;updateStorageStatus();refreshAttackAiPanels();
 }
 
+// Mapping edits never erase an unsaved methods answer.
+function captureAttackSummaryDraft(){
+ if(ui.page!=='analysis'||ui.analysisTab!=='attack')return null;
+ const q=document.querySelector('form[data-form="summary"] [name="q3"]');
+ return q?.dataset.edited==='true'?{runId:ui.runId,text:q.value}:null;
+}
+function restoreAttackSummaryDraft(draft){
+ if(!draft||ui.page!=='analysis'||ui.analysisTab!=='attack'||ui.runId!==draft.runId)return;
+ const q=document.querySelector('form[data-form="summary"] [name="q3"]');
+ if(q){q.value=draft.text;q.dataset.edited='true';dirty=true;updateStorageStatus();}
+}
 function attackPicker(b,run,revision){
  if(!b.candidates.length)return '<section class="panel"><h3>Choose an attacker technique</h3><p>Add a source passage under Evidence before choosing a technique. Each mapping must point to a passage.</p></section>';
  const domain=ui.attackDomain,catalog=getAttackCatalog(domain);
@@ -836,6 +849,35 @@ function applySectionAi(target){
  for(const a of entry.draft.answers){const field=form.querySelector('[name="q'+a.index+'"]');if(field)field.value=sectionAnswerText(a,entry.input);}
  dirty=true;updateStorageStatus();notify('AI answers filled for review. Save this section after checking them.');
 }
+function attackSummaryAiPanel(record,b){
+ const key=sectionAiKey(record,b,'attack'),entry=sectionAiDrafts.get(key);
+ return '<div class="attack-summary-ai" data-attack-summary-ai data-run="'+h(record.id)+'" data-fingerprint="'+h(b.fingerprint)+'" data-revision="'+record.revision+'">'+btn(activeSectionAi?'Drafting…':'Draft summary with AI','draft-attack-summary',activeSectionAi||!b.candidates.length?'disabled':'','primary','compass')+'<p class="small" role="status" aria-live="polite" data-attack-summary-status>'+h(entry?.status??'')+'</p>'+(entry?.draft&&!entry.applied?btn('Use generated draft','apply-attack-summary','','small'):'')+'</div>';
+}
+function refreshAttackSummaryAi(){
+ const panel=document.querySelector('[data-attack-summary-ai]');if(!panel)return;
+ try{const record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id);if(String(record.revision)===panel.dataset.revision&&b.fingerprint===panel.dataset.fingerprint)panel.outerHTML=attackSummaryAiPanel(record,b);}catch{}
+}
+function applyAttackSummary(entry,form){
+ const q=form?.querySelector('[name="q3"]');if(!q||!entry?.draft)return false;
+ q.value=sectionAnswerText(entry.draft.answers[0],entry.input);q.dataset.edited='true';entry.applied=true;entry.status='Draft filled. Review it before saving.';dirty=true;updateStorageStatus();return true;
+}
+async function draftAttackSummary(target){
+ const panel=target.closest('[data-attack-summary-ai]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id),form=panel.closest('form[data-form="summary"]'),q=form?.querySelector('[name="q3"]');
+ if(!q||record.data.status!=='draft'||String(record.revision)!==panel.dataset.revision||b.fingerprint!==panel.dataset.fingerprint)throw Error('Reopen this case before drafting.');
+ if(activeSectionAi||activeDiscovery||websiteBusy||filterBusy||combinedAi.pending||triageAi.pending||assistant.running||assistantState.pending)throw Error('Finish the current AI request first.');
+ if(q.value.trim()&&!window.confirm('Replace the current methods answer with an AI draft? You can edit it before saving.'))return;
+ const key=sectionAiKey(record,b,'attack'),initialText=q.value;
+ let input;try{input=makeSectionInput(b,record.data,'attack','all');}catch(e){sectionAiDrafts.set(key,{status:e.message,draft:null});refreshAttackSummaryAi();return;}
+ const entry={input,draft:null,applied:false,status:'Drafting from saved evidence and techniques…'};
+ sectionAiDrafts.set(key,entry);activeSectionAi=entry;filterBusy=true;refreshAttackSummaryAi();
+ try{
+  const result=await discoveryRequest('/api/ai',{task:'section',input},55000);
+  entry.draft=parseSectionDraft(result.draft,input);entry.status='Draft ready. Use it when you are ready to edit.';
+  const current=repo().get('run',record.id);
+  if(form.isConnected&&ui.page==='analysis'&&ui.analysisTab==='attack'&&ui.runId===record.id&&current.revision===record.revision&&q.value===initialText)applyAttackSummary(entry,form);
+ }catch(e){entry.status=e?.name==='TimeoutError'?'The request timed out. Try again.':(e?.message||'Draft generation failed. Try again.');}
+ finally{activeSectionAi=null;filterBusy=false;refreshAttackSummaryAi();}
+}
 function fillSummaryFromFindings(form){
  const run=data('run',form.querySelector('[name="run_id"]').value),b=data('baseline',run.baseline_id);
  const findings=b.candidates.map(c=>({c,a:run.assessments[c.id]})).filter(({a})=>a&&a.evidence_status==='supports'&&!a.evaluation?.awaiting_decision&&['retain','defer'].includes(a.evaluation?.decision));
@@ -872,6 +914,30 @@ function evidenceLibrary(b,run,done){
   return '<div class="evidence-source-row"><div><strong>'+link(s.url,s.title)+'</strong><p class="small">'+count+' finding(s) · '+h(s.coverage)+' coverage</p></div>'+(!done?btn('Find more evidence','add-passage','data-id="'+h(run.id)+'" data-case="'+h(s.id)+'"','small','compass'):'')+'</div>';
  }).join('')+'</div></details></section>';
 }
+function recordedAttackGroups(b,run,done){
+ const groups=new Map();
+ for(const c of b.candidates){
+  const a=run.assessments[c.id];
+  for(const id of a?.attack_ids??[]){
+   const note=(a.notes??'').split('\n').find(line=>line.startsWith('ATT&CK '+id+':'))??'';
+   const parsed=note.match(/^ATT&CK T\d{4}(?:\.\d{3})?: (.+?) \[(enterprise-attack|ics-attack|mobile-attack)\] — (.*)$/);
+   const g=groups.get(id)??{id,name:parsed?.[1]??getAttackCatalog(ui.attackDomain)?.techniques.find(t=>t.id===id)?.name??'Recorded technique',entries:[]};
+   if(g.name==='Recorded technique'&&parsed?.[1])g.name=parsed[1];
+   g.entries.push({c,a,reason:parsed?.[3]??note.replace(/^ATT&CK T\d{4}(?:\.\d{3})?:\s*/, '')});groups.set(id,g);
+  }
+ }
+ return {count:groups.size,mappings:[...groups.values()].reduce((n,g)=>n+g.entries.length,0),html:[...groups.values()].map(g=>'<article class="recorded-technique"><div class="recorded-technique-header"><div><strong>'+h(g.name)+'</strong><p class="small">'+h(g.id)+' · '+g.entries.length+' supporting finding(s)</p></div>'+(/^T\d{4}(?:\.\d{3})?$/.test(g.id)?'<a class="btn small" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/'+h(g.id.replace('.','/'))+'/">MITRE reference ↗</a>':'')+'</div><details><summary>View supporting evidence ('+g.entries.length+')</summary>'+g.entries.map(({c,a,reason})=>'<div class="recorded-technique-source"><div class="row between"><strong>'+h(c.title)+'</strong>'+(!done?btn('Remove mapping','remove-attack-mapping','data-id="'+h(g.id)+'" data-passage="'+h(c.id)+'"','small'):'')+'</div><p class="small">'+h(b.sources[c.source_id]?.title??'Source report')+' · '+h(c.source_location||'Location not recorded')+' · '+h(passageState(b,run,c))+'</p><blockquote>'+h(c.quote||'No source quotation recorded.')+'</blockquote>'+(reason?'<p><strong>Mapping reason:</strong> '+h(reason)+'</p>':'<p class="small">No mapping explanation recorded.</p>')+(a.evidence_status!=='supports'?'<p class="small">Source interpretation is not verified as supported.</p>':'')+'</div>').join('')+'</details></article>').join('')};
+}
+function attackMethodsPage(record,b,done){
+ const run=record.data,groups=recordedAttackGroups(b,run,done);
+ const techniques='<section class="panel attack-methods-panel"><div class="section-head"><div><h2>1. Review attack techniques</h2><p>'+groups.count+' unique technique(s) · '+groups.mappings+' evidence mapping(s)</p></div></div>'+
+ (groups.html||'<p class="small">No techniques recorded yet. Use AI to find them or add one manually.</p>')+
+ (!done?attackAiPanel(record,b)+'<details class="attack-manual" data-workflow-detail="attackManualOpen" '+(ui.attackManualOpen?'open':'')+'><summary>Add a technique manually</summary>'+attackPicker(b,run,record.revision)+'</details>':'')+
+ '<p class="small">Mappings describe the reported incident, not confirmed Zidane activity. Only eligible findings contribute to combined assessments.</p></section>';
+ const summary='<section class="panel attack-methods-panel"><h2>2. Summarize the reported methods</h2><p>Describe the reported behavior in plain language. You can save a summary even when no ATT&CK technique can be identified.</p>'+
+ (!done?'<form data-form="summary">'+hidden('run_id',run.id)+hidden('revision',record.revision)+attackSummaryAiPanel(record,b)+summaryAnswerField(b.ruleset.questions[3]??'What methods did the attackers use?',3,run.summary['3']??'',true)+formFooter('Save & continue to Zidane relevance','Review the answer against the saved evidence.')+'</form>':'<p class="attack-saved-summary">'+h(run.summary['3']||'Not yet recorded.')+'</p>')+'</section>';
+ return '<div class="attack-methods-workspace">'+techniques+summary+'<details class="attack-extra-help"><summary>More help with attack methods</summary>'+guidedAssistantPanel(b,run,'attack')+'</details></div>';
+}
 function analysisPage() {
  const mine=ownRuns();if(!mine.some(r=>r.id===ui.runId)){ui.runId=mine[0]?.id??null;if(ui.runId){const run=data('run',ui.runId),b=data('baseline',run.baseline_id),next=nextCaseStep(b,run);ui.analysisTab=next.tab;ui.candidateId=next.candidate??null;ui.assessmentStep=0;}}
  let out=head('Analysis','Analyze reports','Review evidence, connect it to Zidane, and create a report your team can review.',btn('Add a report','create-case','','small','plus'));
@@ -896,29 +962,8 @@ function analysisPage() {
   const next=isGeneral?'Next, open ATT&CK techniques to describe the attacker methods, then explain the Zidane connection.':'Your answers will appear together in Your report.';
   out+=`<section class="panel"><div class="assessment-intro"><h2>${title}</h2><p>${description} Use your saved evidence and say when information is unknown.</p></div><form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<fieldset ${done?'disabled':''}>${!done?sectionAiPanel(r,b,isGeneral?'general':'zidane'):''}${!done?`<div class="summary-assist"><p>Reuse evidence you already assessed instead of typing it again. Only empty answers will be filled.</p>${btn('Use saved findings','use-findings','','small')}</div>`:''}${fields.filter(i=>i<b.ruleset.questions.length).map(i=>summaryAnswerField(b.ruleset.questions[i],i,run.summary[String(i)]??'',b.ruleset.questions_confirmed)).join('')}</fieldset>${done?'<p class="lock-note">Initial answers are frozen. Reviewer changes do not rewrite this summary.</p>':formFooter(isGeneral?'Save & continue to ATT&CK':'Save & view your report',next)}</form></section>${guidedAssistantPanel(b,run,isGeneral?'general':'zidane')}`;
  }else if(ui.analysisTab==='attack'){
-  const mappings=b.candidates.flatMap(c=>(run.assessments[c.id]?.attack_ids??[]).map(id=>({id,c})));
-  const techniqueName=Object.fromEntries((getAttackCatalog(ui.attackDomain)?.techniques??[]).map(t=>[t.id,t.name]));
-  const techniqueLabel=(id,c)=>{
-   const line=(run.assessments[c.id]?.notes??'').split('\n').find(x=>x.startsWith('ATT&CK '+id+':'))??'';
-   const legacyName=line.match(/^ATT&CK T\d{4}(?:\.\d{3})?: (.+?) \[(?:enterprise-attack|ics-attack|mobile-attack)\] — /)?.[1];
-   return techniqueName[id]??legacyName??'Recorded technique';
-  };
-  const draftMethods=mappings.map(({id,c})=>{
-   const entry=(run.assessments[c.id]?.notes??'').split('\n').find(x=>x.startsWith('ATT&CK '+id+':'))??'';
-   const explanation=entry.replace(/^ATT&CK T\d{4}(?:\.\d{3})?:\s*/, '').replace(/^.+? \[(?:enterprise-attack|ics-attack|mobile-attack)\] — /,'');
-   return 'Possible ATT&CK mapping: '+techniqueLabel(id,c)+' ('+id+') — source passage "'+c.title+'"'+(explanation?', supporting observation: '+explanation:'')+'.';
-  }).join('\n');
+  out+=attackMethodsPage(r,b,done);
 
-  out+=`<section class="panel"><div class="assessment-intro"><h2>Enter attack methods</h2><p>Find techniques with AI, choose them manually, or describe the reported behavior in your own words. MITRE ATT&CK is a reference guide to common attacker goals and techniques. Use it to describe what the report actually shows, not to assume the same activity happened at Zidane.</p></div>
-  <div class="guide-example"><strong>Example: Valid Accounts (T1078).</strong><p>Attackers may use legitimate account credentials to get or keep access. Only use this label when the source evidence supports it.</p></div>
-  ${!done?attackAiPanel(r,b)+attackPicker(b,run,r.revision):''}
-  <h3>Techniques recorded in this case</h3>
-  ${mappings.length?mappings.map(({id,c})=>`<article class="simple-case"><div><h3>${h(techniqueLabel(id,c))} · ${h(id)}</h3><p>From passage: ${h(c.title)}</p><p class="small">Source evidence: ${h(c.source_location||'Location not recorded')}</p><p class="small">Potential Zidane connection: ${h(run.assessments[c.id]?.connection_reason||'Not yet assessed; do not assume the technique applies to Zidane.')}</p>
- <p class="small">Mapping explanation: ${h(run.assessments[c.id]?.notes?.split('\n').find(line=>line.startsWith('ATT&CK '+id+':'))||'No mapping explanation recorded.')}</p>
- ${!done?btn('Remove mapping','remove-attack-mapping',`data-id="${h(id)}" data-passage="${h(c.id)}"`,'small'):''}</div>${/^T[0-9]{4}(?:\.[0-9]{3})?$/.test(id)?`<a class="btn small" target="_blank" rel="noopener noreferrer" href="https://attack.mitre.org/techniques/${h(id.replace('.','/'))}/">Read technique</a>`:''}</article>`).join(''):'<p class="small">No ATT&CK techniques have been recorded yet. You can still describe the attacker methods below.</p>'}
-  <p class="small">These are analyst-selected mappings, not automatically confirmed techniques. Review their supporting passages. <a href="https://attack.mitre.org/" target="_blank" rel="noopener noreferrer">Browse the full ATT&CK reference</a>.</p>
-  ${!done?`<form data-form="summary">${hidden('run_id',run.id)}${hidden('revision',r.revision)}<h3>Describe the attack methods in plain language</h3><p class="small">Write here even without an ATT&CK mapping. If you selected techniques, their descriptions are provided as a draft. Check the original source before saving.</p>${summaryAnswerField(b.ruleset.questions[3]??'What methods did the attackers use?',3,run.summary['3']||draftMethods,true)}${formFooter('Save & continue to Zidane relevance','Verify your wording against the original source.')}</form>`:`<h3>Your description of the attacker methods</h3><p>${h(run.summary['3']||'Not yet recorded.')}</p>`}
-  </section>${guidedAssistantPanel(b,run,'attack')}`;
  }else if(ui.analysisTab==='report'){
   out+=`<section class="panel"><div class="row between"><div><h2>Check before sharing</h2><p>${progress.ready?'All passage decisions and case answers are saved.':'Still missing '+progress.pending.length+' passage decision(s) and '+progress.unanswered.length+' case answer(s).'}</p></div><div class="button-row">${done?btn('Export & share','open-exports',`data-id="${h(run.id)}"`,'primary','download'):progress.ready?caseStepButton('complete','Finish for team review'):btn('Continue unfinished work','resume-case',`data-id="${h(run.id)}"`,'primary')}</div></div></section>`+clientReportView(run.id);
  }else{
@@ -1415,9 +1460,7 @@ document.addEventListener('submit',async event=>{
  if(kind==='triage-ai'){try{await analyzeTriage(form,values);}catch(error){notify(error.message,true);}return;}
  if(kind==='triage-weights'){try{await saveWeights(Object.fromEntries(Object.keys(DEFAULT_WEIGHTS).map(k=>[k,values[k]===''?NaN:Number(values[k])])));}catch(error){notify(error.message,true);}return;}
  if(kind==='attack-add'){
-   const summary=document.querySelector('form[data-form="summary"] [name="q3"]');
-   const saved=data('run',values.run_id).summary['3']??'';
-   if(summary?.dataset.edited==='true'&&summary.value.trim()!==saved.trim()&&!window.confirm('Adding a technique reloads this page and discards your unsaved attack-method description. Continue?'))return;
+   const summaryDraft=captureAttackSummaryDraft();
   if(!actor.trim()){notify('Enter your analyst name before adding a technique.',true);return;}
   const id=String(values['attack-technique']??''),tactic=String(values['attack-tactic']??'all'),passage=String(values['attack-passage']??'');
   const domain=String(values['attack-domain']??''),support=String(values['attack-support']??'').trim();
@@ -1435,6 +1478,7 @@ document.addEventListener('submit',async event=>{
    a.notes=[a.notes,`${marker} ${selected.name} [${domain}] — ${support}`].filter(Boolean).join('\n');
    return C.saveAssessment(r,values.run_id,passage,a,actor,record.revision);
   },'ATT&CK technique mapped to the source passage. Check its accuracy before using the report.');
+  restoreAttackSummaryDraft(summaryDraft);
   return;
  }
  if(!actor.trim()){notify('Enter your analyst or reviewer name before saving.',true);return;}
@@ -1497,14 +1541,15 @@ document.addEventListener('click',async event=>{
   else if(action==='download-client-report'&&ui.runId){const report=clientReport(C.buildBundle(repo(),ui.runId,true));download('zidane_case_report.md',clientReportMarkdown(report),'text/markdown;charset=utf-8');}
   else if(action==='remove-attack-mapping'){
    if(!ui.runId||!id)return;
-   const passage=target.dataset.passage,run=repo().get('run',ui.runId);
+   const passage=target.dataset.passage,run=repo().get('run',ui.runId),summaryDraft=captureAttackSummaryDraft();
    if(!run.data.assessments[passage]?.attack_ids.includes(id))return;
    await commit(r=>{
     const current=r.get('run',ui.runId),a=C.mergedAssessment(current.data.assessments[passage]);
     a.attack_ids=a.attack_ids.filter(value=>value!==id);
     a.notes=a.notes.split('\n').filter(line=>!line.startsWith('ATT&CK '+id+':')).join('\n');
     return C.saveAssessment(r,ui.runId,passage,a,actor,current.revision);
-   },'Technique mapping removed.');
+   },'Technique mapping removed. Review the methods summary before sharing.');
+   restoreAttackSummaryDraft(summaryDraft);
   }
   else if(action==='find-evidence'){try{await findEvidence(target);}catch(error){const status=target.closest('[data-discovery]')?.querySelector('[data-discovery-status]');if(status)status.textContent=discoveryError(error);else throw error;}}
   else if(action==='save-discovered'){await saveDiscovered(target);}
@@ -1513,6 +1558,8 @@ document.addEventListener('click',async event=>{
   else if(action==='ai-filter'){await generateAssessmentDraft(target);}
   else if(action==='ai-apply'){applyFilterDraft(target);}
   else if(action==='select-evidence-finding'){const run=ui.runId&&data('run',ui.runId),b=run&&data('baseline',run.baseline_id);if(!b?.candidates.some(c=>c.id===id)||ui.candidateId===id||!allowLeave())return;ui.candidateId=id;ui.assessmentStep=0;ui.evidenceLibraryOpen=false;dirty=false;render();document.querySelector('.evidence-selection')?.scrollIntoView({block:'start',behavior:'smooth'});}
+  else if(action==='draft-attack-summary'){await draftAttackSummary(target);}
+  else if(action==='apply-attack-summary'){const panel=target.closest('[data-attack-summary-ai]'),record=repo().get('run',panel.dataset.run),b=data('baseline',record.data.baseline_id),entry=sectionAiDrafts.get(sectionAiKey(record,b,'attack')),form=panel.closest('form[data-form="summary"]');if(!entry?.draft||String(record.revision)!==panel.dataset.revision||b.fingerprint!==panel.dataset.fingerprint)throw Error('Generate a fresh summary.');if(form.querySelector('[name="q3"]').value.trim()&&!window.confirm('Replace the current methods answer with the generated draft?'))return;applyAttackSummary(entry,form);refreshAttackSummaryAi();}
   else if(action==='generate-section-ai'){await generateSectionAi(target);}
   else if(action==='apply-section-ai'){applySectionAi(target);}
   else if(action==='generate-connection-ai'){await generateConnectionAi(target);}
@@ -1617,7 +1664,7 @@ async function importSelected() {
  }else await commit(async r=>{let result=null,combinedId=null;for(const file of selected){const p=file.payload;if(p.schema===COMBINED_SCHEMA){const saved=await addArchivedReport(r.state,p);combinedId=saved.id;}else if(p.schema===PACK_SCHEMA)result=await mergeSupportingFiles(r,p,actor);else result=await C.importInterchange(r,p,actor);}return {result,combinedId};},'Files imported and validated. Existing conflicting records were not overwritten.',({result,combinedId})=>{ui.imports=[];if(result?.run_id)ui.exportRun=result.run_id;if(combinedId){ui.page='combined';ui.combinedTab='saved';ui.combinedSavedId=combinedId;location.hash='/combined';}});
 }
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
-document.addEventListener('toggle',event=>{const el=event.target;if(!el.isConnected||!el.matches('details[data-workflow-detail]'))return;ui[el.dataset.workflowDetail]=el.open;if(el.dataset.workflowDetail==='manualAssessmentOpen'){const form=el.querySelector('form[data-form="assessment"]');if(form)syncEvidencePlacement(form);}if(el.dataset.workflowDetail==='attackBrowseOpen'&&el.open&&isAttackView())ensureAttackCatalog();},true);
+document.addEventListener('toggle',event=>{const el=event.target;if(!el.isConnected||!el.matches('details[data-workflow-detail]'))return;ui[el.dataset.workflowDetail]=el.open;if(el.dataset.workflowDetail==='manualAssessmentOpen'){const form=el.querySelector('form[data-form="assessment"]');if(form)syncEvidencePlacement(form);}if((el.dataset.workflowDetail==='attackBrowseOpen'||el.dataset.workflowDetail==='attackManualOpen')&&el.open&&isAttackView())ensureAttackCatalog();},true);
 window.addEventListener('hashchange',()=>{const requested=location.hash.slice(2);if(requested===ui.page)return;if(!(requested in pages))return;if(busy){history.replaceState(null,'',`#/${ui.page}`);return;}if(!allowLeave()){history.replaceState(null,'',`#/${ui.page}`);return;}cancelDiscovery();const next=workflowPage(requested);Object.assign(ui,next.options,{page:next.page,modal:null,mobileMenu:false});if(next.page!==requested)history.replaceState(null,'',`#/${next.page}`);dirty=false;render();});
 
 async function boot(){
