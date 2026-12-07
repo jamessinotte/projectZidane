@@ -142,3 +142,57 @@ test('Core: adding a new source preserves frozen inputs, retains prior findings 
  await C.importInterchange(new C.Repository(C.emptyWorkspace()),C.buildBundle(repo,run.id,true),'Recipient');
  assert.equal(C.validUrl('https://user:password@example.org/'),false);
 });
+
+
+test('Browser: paste an entire article before any website request, resume partial extraction, and save linked quotations',async()=>{
+ const idb=new IDBFactory();let dom=browser(idb),calls=0,sourceCalls=0;
+ const article=quote+'\n'+('Background text in the synthetic article. '.repeat(150))+'\n'+secondQuote;
+ globalThis.fetch=async(path,opts={})=>{
+  if(String(path).endsWith('/seed.json'))return response(seed);
+  const body=JSON.parse(opts.body);
+  if(path==='/api/source'){sourceCalls++;return response({error:'Website is blocked.'},422);}
+  if(path==='/api/ai'&&body.task==='extract'){
+   calls++;assert.equal(body.campaign,'Pasted case');assert.ok(body.report.length<=5000);
+   assert.ok(article.includes(body.report));assert.match(body.location,/Pasted article section/);
+   if(calls===2)return response({error:'API credit limit reached.'},429);
+   const q=body.report.includes(quote)?quote:secondQuote;
+   return response({draft:{passages:[{title:'Source finding',quote:q,observation:'A reported defensive concern.'},{title:'Fabricated quotation',quote:'Not actually present in this source.',observation:'Invalid.'}]}});
+  }
+  throw Error('Unexpected request '+path);
+ };
+ try{
+  await import('../dist/app.js?direct-pasted-article');await waitFor(()=>document.querySelector('[data-action=create-case]'));
+  let form=create('Pasted case',url),input=form.querySelector('[name=paste_article_text]');
+  assert.ok(input);assert.equal(input.closest('details'),null);assert.equal(sourceCalls,0);
+  click(form,'find-pasted-evidence');
+  assert.match(form.querySelector('[data-discovery-status]').textContent,/at least 40 characters/);
+  assert.equal(calls,0);
+  input.value=article;input.dispatchEvent(new window.Event('input',{bubbles:true}));
+  assert.match(form.querySelector('[data-paste-count]').textContent,/27,000 characters/);
+  click(form,'find-pasted-evidence');
+  await waitFor(()=>form.querySelector('[data-action=save-discovered]'),'partial pasted-article results');
+  assert.equal(sourceCalls,0);assert.equal(calls,2);assert.equal(form.querySelectorAll('[data-discovery-finding]').length,1);
+  assert.match(form.querySelector('[data-discovery-status]').textContent,/Read 1 of 2 pasted section/);
+  assert.match(form.querySelector('[data-discovery-results]').textContent,/API credit limit reached/);
+  const savedSelection=form.querySelector('[data-discovery-finding]');savedSelection.checked=false;
+  click(form,'find-pasted-evidence');
+  await waitFor(()=>form.querySelectorAll('[data-discovery-finding]').length===2,'resumed pasted extraction');
+  assert.equal(calls,3);assert.equal(sourceCalls,0);
+  assert.equal(form.querySelector('[data-discovery-finding="0:0"]').checked,false);
+  assert.equal(form.querySelector('[data-discovery-finding="0:1"]').checked,true);
+  assert.match(form.querySelector('[data-discovery-status]').textContent,/Read 2 of 2 pasted section/);
+  assert.doesNotMatch(form.querySelector('[data-discovery-results]').textContent,/Fabricated quotation/);
+  click(form,'find-pasted-evidence');
+  assert.match(form.querySelector('[data-discovery-status]').textContent,/already been analyzed/);
+  assert.equal(calls,3);
+  click(form,'save-discovered');
+  await waitFor(()=>document.querySelector('form[data-form=assessment]'),'saved pasted findings');
+  errorFree();assert.match(document.querySelector('.evidence-box').textContent,/improved defensive monitoring/);
+  assert.ok(document.querySelector('#main a[href="'+url+'"]'));
+  assert.match(document.querySelector('.evidence-box').textContent,/Pasted article section 2 of 2/);
+  dom.window.close();dom=browser(idb);await import('../dist/app.js?direct-pasted-reopen');
+  await waitFor(()=>document.querySelector('[data-nav=analysis]'));document.querySelector('[data-nav=analysis]').click();
+  await waitFor(()=>document.querySelector('.evidence-box')?.textContent.includes(secondQuote),'reopened pasted article');
+  errorFree();
+ }finally{dom.window.close();}
+});
