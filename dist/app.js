@@ -810,7 +810,7 @@ function summaryAnswerField(question,index,value,confirmed){
 function evidenceLibrary(b,run,done){
  const groups=Object.values(b.sources),active=b.candidates.find(c=>c.id===ui.candidateId),progress=caseProgress(b,run);
  const expanded=ui.evidenceLibraryOpen??false;
- return '<section class="panel evidence-library"><div class="section-head"><div><h2>Evidence library</h2><p>'+groups.length+' source report(s) · '+b.candidates.length+' findings · '+progress.decided+' reviewed by analyst</p></div>'+(!done?btn('Add website','add-passage','data-id="'+h(run.id)+'"','primary','plus'):'')+'</div>'+
+ return '<section class="panel evidence-library"><div class="section-head"><div><h2>Evidence library</h2><p>'+groups.length+' source report(s) · '+b.candidates.length+' findings · '+progress.decided+' passage decisions saved</p></div>'+(!done?btn('Add website','add-passage','data-id="'+h(run.id)+'"','primary','plus'):'')+'</div>'+
  '<p class="small">A source report is the original website. Each finding is one quotation and its summary, saved from that report.</p>'+
  '<details data-workflow-detail="evidenceLibraryOpen" '+(expanded||!b.candidates.length?'open':'')+'><summary>Browse findings by source</summary><div class="evidence-source-groups">'+groups.map((source,i)=>{
   const candidates=b.candidates.filter(c=>c.source_id===source.id),pending=candidates.filter(c=>progress.pending.some(p=>p.id===c.id)).length;
