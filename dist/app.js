@@ -1,5 +1,7 @@
 import * as C from './core.js';
-import {buildIntelligence,dashboardHtml,exportIntelligence,RELIABILITY,CREDIBILITY,AI_TRIAGE_RULES,sourceKey,sourceGrades} from './intelligence.js';
+import {buildIntelligence,dashboardHtml,exportIntelligence,RELIABILITY,CREDIBILITY,AI_TRIAGE_RULES,sourceKey,sourceGrades,DEFAULT_WEIGHTS,validateWeights,safeWeights} from './intelligence.js';
+import {buildCombined,synthesisPayload,validateSynthesis,combinedMarkdown} from './combined.js';
+import {combinedHtml} from './combined-ui.js';
 import {openStorage, memoryStorage, StaleWorkspaceError} from './storage.js';
 import {LocalAssistant, MODELS} from './assistant.js';
 import {extractMessages,parseExtractedPassages,triageMessages,parseTriageDraft} from './ai-filter.js';
@@ -8,7 +10,7 @@ import {clientReport, clientReportMarkdown} from './report.js';
 import {ATTACK_VERSION,ATTACK_DOMAINS,getAttackCatalog,loadAttackCatalog,listTacticTechniques,techniqueById} from './attack-catalog.js';
 
 const app = document.querySelector('#app');
-const pages = {intelligence:'Intelligence dashboard',about:'About Zidane',overview:'Home',guide:'Project guide',attackLibrary:'ATT&CK library',example:'Worked example',sources:'Source reports',evidence:'Add evidence',cases:'Saved cases',analysis:'Analyze reports',review:'Review findings',configuration:'Profile & rules',validation:'Compare analyses',exports:'Export & share'};
+const pages = {intelligence:'Intelligence dashboard',combined:'Combined assessment',about:'About Zidane',overview:'Home',guide:'Project guide',attackLibrary:'ATT&CK library',example:'Worked example',sources:'Source reports',evidence:'Add evidence',cases:'Saved cases',analysis:'Analyze reports',review:'Review findings',configuration:'Profile & rules',validation:'Compare analyses',exports:'Export & share'};
 const paths = {
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  book:'M4 3h13a3 3 0 0 1 3 3v15H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3M6 17h14M7 7h8M7 11h6',
@@ -58,6 +60,40 @@ const assistant = new LocalAssistant();
 const assistantModels=[['cloud','OpenAI (recommended)'],...MODELS.map(m=>[m.id,'On-device: '+m.label])];
 const triageAi={pending:false,context:null,model:null,status:'',answer:'',meta:'',models:assistantModels};
 ui.triageCapacity='5';ui.triageFilter='all';
+ui.triageWeights={...DEFAULT_WEIGHTS};try{ui.triageWeights=safeWeights(JSON.parse(localStorage.getItem('zidane-triage-weights-v1')||'null'));}catch{}
+ui.combinedSelection=null;ui.combinedIncludeDrafts=true;
+const combinedAi={pending:false,status:'',draft:null,signature:''};
+function saveWeights(weights){
+ ui.triageWeights=validateWeights(weights);let persisted=true;
+ try{localStorage.setItem('zidane-triage-weights-v1',JSON.stringify(ui.triageWeights));}catch{persisted=false;}
+ ui.weightsOpen=true;dirty=false;combinedAi.draft=null;combinedAi.status='';render();
+ notify(persisted?'Review weights saved on this device. Dispositions are unchanged.':'Weights updated for this session only. Browser storage is unavailable.',!persisted);
+}
+function intelligenceView(){return buildIntelligence(repo(),ui.triageCapacity,ui.triageWeights);}
+function combinedView(){const v=intelligenceView();return buildCombined(v,ui.combinedSelection,ui.combinedIncludeDrafts);}
+function combinedSignature(v){return JSON.stringify(v);}
+function currentCombinedDraft(v){return combinedAi.signature===combinedSignature(v)?combinedAi.draft:null;}
+function combinedPage(){
+ const all=intelligenceView(),v=buildCombined(all,ui.combinedSelection,ui.combinedIncludeDrafts);
+ return '<div class="intelligence-dashboard">'+combinedHtml(v,all.adversaries,{pending:combinedAi.pending,status:combinedAi.status,draft:currentCombinedDraft(v)},{h,head,stats,btn,empty,table,badge})+'</div>';
+}
+async function generateCombined(){
+ if(combinedAi.pending||triageAi.pending||assistant.running||assistantState.pending||filterBusy||websiteBusy){notify('Finish the active AI request first.',true);return;}
+ const v=combinedView();
+ if(v.campaigns.length<2||new Set(v.findings.map(f=>f.campaignKey)).size<2){notify('At least two campaigns need retained evidence.',true);return;}
+ let payload;try{payload=synthesisPayload(v);}catch(e){notify(e.message,true);return;}
+ const signature=combinedSignature(v);
+ Object.assign(combinedAi,{pending:true,status:'Generating evidence-linked leadership assessment…',draft:null,signature});render();
+ try{
+  const response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'synthesis',assessment:payload}),signal:AbortSignal.timeout(55000)});
+  const result=await response.json().catch(()=>({error:'Cloud AI is unavailable on this host.'}));
+  if(!response.ok)throw Error(result.error||'AI synthesis failed.');
+  const draft=validateSynthesis(result.draft,payload);
+  if(combinedSignature(combinedView())!==signature){combinedAi.status='Selection or saved evidence changed. Generate a new assessment.';return;}
+  combinedAi.draft=draft;combinedAi.status='Draft ready. Verify the evidence references before sharing.';
+ }catch(error){combinedAi.status=error.message||'AI synthesis failed.';notify(combinedAi.status,true);}
+ finally{combinedAi.pending=false;if(ui.page==='combined'&&!ui.modal&&!dirty)render();}
+}
 const assistantState = {pending:false, status:'', activity:null, result:null};
 let storage, envelope, state, busy=false, dirty=false, otherTab=false, toastTimer;
 const repo = () => new C.Repository(state);
@@ -166,11 +202,11 @@ function profileTable(profile) {return table(['Profile entry','Category','Status
 function snapshotDetails(b){return `<details><summary>Read saved company context and guidelines</summary><div class="details-content"><p class="small">${h(b.profile.notes??'')}</p>${profileTable(b.profile)}<pre>${h(C.jsonText(b.ruleset))}</pre><p class="mono">Input fingerprint: ${h(b.fingerprint)}</p></div></details>`;}
 
 function intelligencePage(){
- const view=buildIntelligence(repo(),ui.triageCapacity);
- return '<div class="intelligence-dashboard">'+dashboardHtml(view,ui.triageFilter,actor,triageAi,{h,head,stats,btn,badge,select,table,empty,alert})+'</div>'+workflowDetails('intakeOpen','Manage source reports and prepare evidence','For reports not yet in a case: register a source, collect its passages, and create a case. To add evidence to an existing analysis, use its Evidence tab.',sourcesPage(true)+evidencePage(true))+workflowDetails('rulesOpen','Analysis guidelines for new cases','Review or update the versioned retain, defer, and exclude guidelines. This does not change earlier case decisions.',configurationPage('rules',true)+workflowDetails('ruleReferenceOpen','How the filter evaluates findings','Read the decision logic and retention requirements.',configurationPage('reference',true)));
+ const view=intelligenceView();
+ return '<div class="intelligence-dashboard">'+dashboardHtml(view,ui.triageFilter,actor,{...triageAi,weightsOpen:ui.weightsOpen},{h,head,stats,btn,badge,select,table,empty,alert})+'</div>'+workflowDetails('intakeOpen','Manage source reports and prepare evidence','For reports not yet in a case: register a source, collect its passages, and create a case. To add evidence to an existing analysis, use its Evidence tab.',sourcesPage(true)+evidencePage(true))+workflowDetails('rulesOpen','Analysis guidelines for new cases','Review or update the versioned retain, defer, and exclude guidelines. This does not change earlier case decisions.',configurationPage('rules',true)+workflowDetails('ruleReferenceOpen','How the filter evaluates findings','Read the decision logic and retention requirements.',configurationPage('reference',true)));
 }
 async function analyzeTriage(form,values){
- if(triageAi.pending||assistant.running||assistantState.pending||filterBusy){notify('Finish the active AI request before starting another.',true);return;}
+ if(combinedAi.pending||triageAi.pending||assistant.running||assistantState.pending||filterBusy){notify('Finish the active AI request before starting another.',true);return;}
  const context=String(values['triage-context']??''),model=String(values['triage-model']??'');
  let selected;try{selected=JSON.parse(context);}catch{notify('Choose a report and its evidence.',true);return;}
  if(!Array.isArray(selected)||selected.length!==2||typeof selected[0]!=='string'||!Array.isArray(selected[1])||!selected[1].length){notify('Choose a report and its evidence.',true);return;}
@@ -839,7 +875,7 @@ function aiDraftHtml(d,b,model){
 }
 
 async function requestFilter(task,payload,panel){
- if(filterBusy||assistant.running||assistantState.pending||triageAi.pending)throw Error('Finish the current AI request first.');
+ if(combinedAi.pending||filterBusy||assistant.running||assistantState.pending||triageAi.pending)throw Error('Finish the current AI request first.');
  const engine=panel.querySelector('[name="ai-filter-engine"]').value;
  const status=panel.querySelector('[data-ai-filter-status]');
  const buttons=[...panel.querySelectorAll('[data-action="ai-extract"],[data-action="ai-filter"],[data-action="ai-read-url"]')];
@@ -1016,12 +1052,12 @@ function workspaceCases(){
  }).join(''):'<p class="workspace-sidebar-empty">Your saved analyses will appear here.</p>')+'</div>';
 }
 function render() {
- const icons={intelligence:'chart',attackLibrary:'layers',about:'info',overview:'grid',guide:'info',example:'book',sources:'book',evidence:'file',cases:'layers',analysis:'compass',review:'check',configuration:'sliders',validation:'chart',exports:'download'};
+ const icons={intelligence:'chart',combined:'layers',attackLibrary:'layers',about:'info',overview:'grid',guide:'info',example:'book',sources:'book',evidence:'file',cases:'layers',analysis:'compass',review:'check',configuration:'sliders',validation:'chart',exports:'download'};
  const nav=(keys)=>keys.map(key=>`<a href="#/${key}" data-nav="${key}" class="nav-link ${ui.page===key?'active':''}" ${ui.page===key?'aria-current="page"':''}>${icon(icons[key])}<span>${h(pages[key])}</span></a>`).join('');
- let body;try{body=({intelligence:intelligencePage,attackLibrary:attackLibraryPage,about:aboutWorkflowPage,overview:overviewPage,guide:guidePage,example:examplePage,sources:sourcesPage,evidence:evidencePage,cases:casesPage,analysis:analysisPage,review:reviewPage,configuration:configurationPage,validation:validationPage,exports:exportsPage}[ui.page]??overviewPage)();}catch(error){body=head('Workspace','Unable to display this view','Your saved data is still available.')+alert(h(error.message),'error')+btn('Download backup','backup','','','download');}
+ let body;try{body=({intelligence:intelligencePage,combined:combinedPage,attackLibrary:attackLibraryPage,about:aboutWorkflowPage,overview:overviewPage,guide:guidePage,example:examplePage,sources:sourcesPage,evidence:evidencePage,cases:casesPage,analysis:analysisPage,review:reviewPage,configuration:configurationPage,validation:validationPage,exports:exportsPage}[ui.page]??overviewPage)();}catch(error){body=head('Workspace','Unable to display this view','Your saved data is still available.')+alert(h(error.message),'error')+btn('Download backup','backup','','','download');}
  const activeRun=ui.page==='analysis'&&ui.runId?ownRuns().find(r=>r.id===ui.runId):null;
  const initials=actor.trim().split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase()||'A';
- app.innerHTML=`<div class="app-shell figma-workspace"><header class="workspace-topbar"><div class="topbar-location"><button class="mobile-menu" type="button" data-action="toggle-menu" aria-label="Toggle navigation" aria-expanded="${ui.mobileMenu}" aria-controls="workspace-navigation">${icon('menu')}</button><a class="workspace-logo" href="#/overview" data-nav="overview" aria-label="Project Zidane home"><span class="brand-symbol" aria-hidden="true">Z</span><strong>Zidane</strong></a><span class="topbar-divider">/</span><span class="workspace-crumb">${h(pages[ui.page])}</span>${activeRun?`<span class="topbar-divider case-crumb">/</span><strong class="workspace-active-case">${h(activeRun.data.campaign)}</strong>`:''}</div><div class="topbar-actions"><div class="saved-state" id="save-status"><span class="dot"></span>Saved on this device</div><div class="actor-control"><span class="workspace-avatar" aria-hidden="true">${h(initials)}</span><div><label for="actor-name">Analyst name</label><input id="actor-name" name="actor" value="${h(actor)}" aria-label="Analyst or reviewer name" placeholder="Your name" maxlength="80" title="Local analyst or reviewer label; this is not an authenticated account."></div></div></div></header><aside class="app-sidebar"><nav id="workspace-navigation" class="workspace-navigation ${ui.mobileMenu?'open':''}" aria-label="Primary navigation"><div class="sidebar-project"><div class="sidebar-project-icon">${icon('layers')}</div><div><strong>Project Zidane</strong><small>Intelligence workspace</small></div></div><div class="sidebar-create">${btn('Add a report','create-case','','primary','plus')}</div><div class="nav-group-label">Workspace</div>${nav(['overview','intelligence','analysis','review','exports'])}${workspaceCases()}<div class="nav-group-label resources-label">Resources</div>${nav(['about','example'])}<div class="sidebar-note"><span class="dot"></span><div><strong>Local workspace</strong><small>Research prototype</small></div></div></nav></aside><div class="app-main"><main class="content" id="main">${!storage.persistent?alert('This session cannot save to browser storage. Keep a workspace backup before closing the page.','warning'):''}${body}<footer class="application-footer"><span>Project Zidane is fictional. Source evidence and analyst judgments are kept separate.</span><span>Browser-based research prototype</span></footer></main></div></div>${modalHtml()}`;
+ app.innerHTML=`<div class="app-shell figma-workspace"><header class="workspace-topbar"><div class="topbar-location"><button class="mobile-menu" type="button" data-action="toggle-menu" aria-label="Toggle navigation" aria-expanded="${ui.mobileMenu}" aria-controls="workspace-navigation">${icon('menu')}</button><a class="workspace-logo" href="#/overview" data-nav="overview" aria-label="Project Zidane home"><span class="brand-symbol" aria-hidden="true">Z</span><strong>Zidane</strong></a><span class="topbar-divider">/</span><span class="workspace-crumb">${h(pages[ui.page])}</span>${activeRun?`<span class="topbar-divider case-crumb">/</span><strong class="workspace-active-case">${h(activeRun.data.campaign)}</strong>`:''}</div><div class="topbar-actions"><div class="saved-state" id="save-status"><span class="dot"></span>Saved on this device</div><div class="actor-control"><span class="workspace-avatar" aria-hidden="true">${h(initials)}</span><div><label for="actor-name">Analyst name</label><input id="actor-name" name="actor" value="${h(actor)}" aria-label="Analyst or reviewer name" placeholder="Your name" maxlength="80" title="Local analyst or reviewer label; this is not an authenticated account."></div></div></div></header><aside class="app-sidebar"><nav id="workspace-navigation" class="workspace-navigation ${ui.mobileMenu?'open':''}" aria-label="Primary navigation"><div class="sidebar-project"><div class="sidebar-project-icon">${icon('layers')}</div><div><strong>Project Zidane</strong><small>Intelligence workspace</small></div></div><div class="sidebar-create">${btn('Add a report','create-case','','primary','plus')}</div><div class="nav-group-label">Workspace</div>${nav(['overview','intelligence','analysis','review','combined','exports'])}${workspaceCases()}<div class="nav-group-label resources-label">Resources</div>${nav(['about','example'])}<div class="sidebar-note"><span class="dot"></span><div><strong>Local workspace</strong><small>Research prototype</small></div></div></nav></aside><div class="app-main"><main class="content" id="main">${!storage.persistent?alert('This session cannot save to browser storage. Keep a workspace backup before closing the page.','warning'):''}${body}<footer class="application-footer"><span>Project Zidane is fictional. Source evidence and analyst judgments are kept separate.</span><span>Browser-based research prototype</span></footer></main></div></div>${modalHtml()}`;
  setupAssessmentSteps();
  const inline=app.querySelector('[data-inline-attack]');
  if(inline){const details=inline.closest('details');if(details)details.addEventListener('toggle',()=>{if(details.open&&inline.querySelector('[name="inline-attack-category"]').disabled&&!inline.querySelector('[data-action="inline-attack-load"]').disabled)loadInlineAttack(inline);});if(details?.open&&getAttackCatalog(inline.querySelector('[name="inline-attack-domain"]').value))loadInlineAttack(inline);}
@@ -1051,7 +1087,7 @@ async function askCaseAI({baseline,candidateIds,question,model,onProgress=()=>{}
  return result.draft.answer.trim();
 }
 async function analyzeWithAssistant(form, values) {
- if(assistantState.pending||triageAi.pending||filterBusy||assistant.running){notify('Finish the current AI request first.',true);return;}
+ if(combinedAi.pending||assistantState.pending||triageAi.pending||filterBusy||assistant.running){notify('Finish the current AI request first.',true);return;}
  const panel=form.closest('.assistant-panel'),runId=panel.dataset.run,candidateId=panel.dataset.candidate||null,section=panel.dataset.section||'evidence';
  const run=repo().get('run',runId).data,baseline=data('baseline',run.baseline_id);
  const scope=values['assistant-scope'], ids=scope==='case'?baseline.candidates.map(c=>c.id):[scope==='passage'?candidateId:scope];
@@ -1086,6 +1122,7 @@ document.addEventListener('submit',async event=>{
  const values=Object.fromEntries(new FormData(form)),revision=Number(values.revision??0),kind=form.dataset.form;
  if(kind==='assistant'){await analyzeWithAssistant(form,values);return;}
  if(kind==='triage-ai'){try{await analyzeTriage(form,values);}catch(error){notify(error.message,true);}return;}
+ if(kind==='triage-weights'){try{saveWeights(Object.fromEntries(Object.keys(DEFAULT_WEIGHTS).map(k=>[k,values[k]===''?NaN:Number(values[k])])));}catch(error){notify(error.message,true);}return;}
  if(kind==='attack-add'){
    const summary=document.querySelector('form[data-form="summary"] [name="q3"]');
    const saved=data('run',values.run_id).summary['3']??'';
@@ -1142,6 +1179,7 @@ document.addEventListener('submit',async event=>{
  }catch(error){notify(error.message,true);}
 });
 document.addEventListener('click',async event=>{
+ const evidence=event.target.closest('[data-combined-evidence]');if(evidence){event.preventDefault();const register=document.querySelector('[data-evidence-register]');if(register)register.open=true;document.getElementById('evidence-'+evidence.dataset.combinedEvidence)?.scrollIntoView({block:'center'});return;}
  const nav=event.target.closest('[data-nav]');if(nav){event.preventDefault();navigate(nav.dataset.nav);return;}
  const target=event.target.closest('[data-action]');if(!target||busy)return;const action=target.dataset.action,id=target.dataset.id;
  try{
@@ -1152,7 +1190,10 @@ document.addEventListener('click',async event=>{
   else if(action==='open-attack')navigate('analysis',{analysisTab:'attack',runId:ownRuns()[0]?.id??null});
   else if(action==='toggle-menu'){ui.mobileMenu=!ui.mobileMenu;document.querySelector('#workspace-navigation')?.classList.toggle('open',ui.mobileMenu);target.setAttribute('aria-expanded',String(ui.mobileMenu));}
   else if(action==='backup')backup();
-  else if(action==='export-triage'){download('zidane_intelligence_triage.json',C.jsonText(exportIntelligence(buildIntelligence(repo(),ui.triageCapacity))));notify('Local triage and cross-report context exported. No MISP server contacted.');}
+  else if(action==='reset-weights'){saveWeights({...DEFAULT_WEIGHTS});}
+  else if(action==='generate-combined'){await generateCombined();}
+  else if(action==='export-combined'){const v=combinedView();download('zidane_combined_threat_assessment.md',combinedMarkdown(v,currentCombinedDraft(v)),'text/markdown;charset=utf-8');notify('Combined assessment downloaded.');}
+  else if(action==='export-triage'){download('zidane_intelligence_triage.json',C.jsonText(exportIntelligence(intelligenceView())));notify('Local triage and cross-report context exported. No MISP server contacted.');}
   else if(action==='print-client-report')window.print();
   else if(action==='download-client-report'&&ui.runId){const report=clientReport(C.buildBundle(repo(),ui.runId,true));download('zidane_case_report.md',clientReportMarkdown(report),'text/markdown;charset=utf-8');}
   else if(action==='remove-attack-mapping'){
@@ -1214,12 +1255,14 @@ document.addEventListener('click',async event=>{
 });
 document.addEventListener('input',event=>{const form=event.target.closest('form[data-form]');if(form?.dataset.form==='summary'&&event.target.name==='q3')event.target.dataset.edited='true';if(form&&!['assistant','triage-ai','attack-browse'].includes(form.dataset.form)&&!String(event.target.name).startsWith('ai-filter-')&&!['attack-domain','attack-tactic','attack-search','attack-technique','attack-passage'].includes(event.target.name)){dirty=true;updateStorageStatus();}if(form?.dataset.form==='create-case'&&event.target.name==='case_url'){const link=form.querySelector('#case-source-link'),url=event.target.value.trim(),valid=C.validUrl(url);link.hidden=!valid;if(valid)link.href=url;else link.removeAttribute('href');}});
 document.addEventListener('input',event=>{
+ const weightsForm=event.target.closest('form[data-form="triage-weights"]');if(weightsForm){const inputs=[...weightsForm.querySelectorAll('input[type="number"]')],total=inputs.reduce((sum,input)=>sum+Number(input.value),0);const label=weightsForm.querySelector('[data-weight-total]');label.textContent='Total: '+total+'% (must equal 100%)';const valid=total===100&&inputs.every(input=>input.value!==''&&input.validity.valid);weightsForm.querySelector('button[type="submit"]').disabled=!valid;}
  if(event.target.name==='attack-search')attackChoices(event.target.closest('form'));
  if(event.target.name==='inline-attack-search')inlineAttackChoices(event.target.closest('[data-inline-attack]'));
 });
 document.addEventListener('change',async event=>{
  const target=event.target;if(busy)return;
  try{
+  if(target.matches('[data-combined-campaign],[data-combined-drafts]')){ui.combinedSelection=[...document.querySelectorAll('[data-combined-campaign]:checked')].map(el=>el.value);ui.combinedIncludeDrafts=!!document.querySelector('[data-combined-drafts]')?.checked;combinedAi.draft=null;combinedAi.status=combinedAi.pending?'Selection changed; the current draft will not be used.':'';render();return;}
   if(target.name==='ai-filter-engine')return;
   if(target.name==='inline-attack-domain'){const panel=target.closest('[data-inline-attack]');panel.querySelector('[data-action="inline-attack-load"]').hidden=false;await loadInlineAttack(panel);return;}
   if(['inline-attack-category','inline-attack-technique'].includes(target.name)){inlineAttackChoices(target.closest('[data-inline-attack]'));return;}
