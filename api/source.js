@@ -16,10 +16,16 @@ export function validateSourceUrl(raw){
  if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port||!u.hostname.includes('.')||isIP(u.hostname)||u.hostname.endsWith('.local')||u.hostname.endsWith('.internal'))throw Error('Only public websites on standard HTTP(S) ports are supported.');
  u.hash='';return u;
 }
+// Restrict a site search and its redirects to the requested host (www is an alias).
+export function sameWebsite(url,scope){
+ const normalized=value=>validateSourceUrl(value).hostname.toLowerCase().replace(/^www\./,'');
+ try{return normalized(url)===normalized(scope);}catch{return false;}
+}
 const MAX_BYTES=1500000;
-async function readUrl(raw,signal,hops=0){
+async function readUrl(raw,signal,hops=0,scope=null){
  if(hops>4)throw Error('Too many redirects.');
  const u=validateSourceUrl(raw);
+ if(scope&&!sameWebsite(u.href,scope))throw Error('The website redirected outside the site you selected.');
  const addresses=await Promise.race([resolve4(u.hostname),new Promise((_,reject)=>{if(signal.aborted)reject(Error('Website timed out.'));else signal.addEventListener('abort',()=>reject(Error('Website timed out.')),{once:true});})]);
  if(!addresses.length||!addresses.every(publicIPv4))throw Error('This website does not resolve to a public IPv4 address.');
  const ip=addresses[0];
@@ -35,7 +41,7 @@ async function readUrl(raw,signal,hops=0){
    res.on('error',reject);res.on('end',()=>resolve({body:Buffer.concat(chunks).toString('utf8'),type,url:u.href}));
   });req.on('error',reject);req.end();
  });
- return result.redirect?readUrl(result.redirect,signal,hops+1):result;
+ return result.redirect?readUrl(result.redirect,signal,hops+1,scope):result;
 }
 function decode(text){
  const named={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',ndash:'–',mdash:'—',rsquo:'’',lsquo:'‘',ldquo:'“',rdquo:'”'};
@@ -44,7 +50,7 @@ function decode(text){
   return named[key.toLowerCase()]??match;
  });
 }
-export function readableDocument(body,type,url){
+export function readableDocument(body,type,url,maxSections=3){
  const html=type.includes('html');
  const title=html?decode((body.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'').replace(/<[^>]*>/g,' ')).trim().slice(0,240):'';
  let content=body;
@@ -56,14 +62,14 @@ export function readableDocument(body,type,url){
  content=content.replace(/\r/g,'').replace(/[^\S\n]+/g,' ').replace(/\n\s*\n/g,'\n\n').trim();
  if(content.length<40)throw Error('No readable report text was found. The website may require JavaScript or a login.');
  const sections=[];let offset=0;
- for(let i=0;i<3&&offset<content.length;i++){
+ for(let i=0;i<Math.min(6,Math.max(1,maxSections))&&offset<content.length;i++){
   let end=Math.min(offset+4500,content.length);
   if(end<content.length){let cut=content.lastIndexOf('\n',end);if(cut<offset+1800)cut=content.lastIndexOf(' ',end);if(cut>offset+1800)end=cut;}
   const text=content.slice(offset,end).trim();
   if(text.length>=40)sections.push({location:'Website text, section '+(i+1)+' (automatically retrieved)',text});
   offset=end;
  }
- return {title:title||new URL(url).hostname,publisher:new URL(url).hostname,sections,truncated:offset<content.length};
+ return {url,title:title||new URL(url).hostname,publisher:new URL(url).hostname,sections,truncated:offset<content.length};
 }
 let bucket={minute:0,count:0};
 export default async function handler(req,res){
@@ -75,7 +81,10 @@ export default async function handler(req,res){
  try{
   const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
   if(!body||typeof body.url!=='string'||body.url.length>2048)return res.status(400).json({error:'Enter a valid public website link.'});
-  const doc=await readUrl(body.url,AbortSignal.timeout(15000));
-  return res.status(200).json(readableDocument(doc.body,doc.type,doc.url));
+  const scope=body.scope==null?null:validateSourceUrl(body.scope).href;
+  if(scope&&!sameWebsite(body.url,scope))return res.status(400).json({error:'Only pages on the selected website are allowed.'});
+  const doc=await readUrl(body.url,AbortSignal.timeout(15000),0,scope);
+  const maxSections=Number.isInteger(body.maxSections)?Math.min(6,Math.max(1,body.maxSections)):3;
+  return res.status(200).json(readableDocument(doc.body,doc.type,doc.url,maxSections));
  }catch(error){return res.status(422).json({error:typeof error.message==='string'&&/^(Only|Enter|This website|Too many|The website|Website|No readable|The site)/.test(error.message)?error.message:'The website could not be read. It may be blocked or unavailable.'});}
 }
