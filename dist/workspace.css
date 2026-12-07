@@ -86,3 +86,28 @@ table{font-size:.87rem}thead{background:#f7f7f8}th{font-size:.73rem;color:#686a6
  #combined-print h1,#combined-print h2,#combined-print h3,#combined-print h4{break-after:avoid}
  #combined-print p{margin:0 0 6pt;overflow-wrap:anywhere;orphans:2;widows:2}
 }
+
+
+/* Keep the two parts of a finding visibly connected and put verification next to them. */
+.evidence-box{container-type:inline-size}
+.evidence-comparison{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;margin:12px 0 14px}
+.evidence-comparison .original-passage,.evidence-comparison .observation-block{min-width:0;border:1px solid #d5e1ec;border-radius:6px;padding:12px;background:#fff;margin:0;overflow-wrap:anywhere}
+.evidence-comparison .observation-block{background:#edf6ff;border-color:#c4ddf5}
+.evidence-comparison .evidence-label{display:flex;align-items:center;gap:6px;margin:0 0 5px;color:#264b70;line-height:1.35}
+.comparison-number{display:inline-grid;place-items:center;flex:0 0 22px;width:22px;height:22px;background:#e3effb;color:#075ca7;border-radius:50%;font-size:.75rem;font-weight:700}
+.evidence-comparison blockquote{margin:9px 0 7px;padding:0;border:0;white-space:pre-wrap}
+.evidence-comparison .source-location{margin:6px 0 0}
+.comparison-flow{display:flex;align-items:center;justify-content:center;gap:8px;color:#64768b;font-size:.72rem;font-weight:600}
+.comparison-arrow{font-size:1.3rem;line-height:1;transform:rotate(90deg)}
+@container (min-width: 560px){
+ .evidence-comparison{grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);align-items:stretch}
+ .comparison-flow{flex-direction:column;text-align:center;gap:4px}
+ .comparison-arrow{transform:none}
+}
+[data-evidence-comparison-slot] .evidence-box{margin:10px 0 18px;background:#f9fbfd}
+[data-evidence-comparison-slot] .term-guide{margin-top:10px}
+[data-evidence-reference-slot]:empty{display:none}
+@media(max-width:1200px){
+ .draft-workbench .assessment-panel{grid-row:1}
+ .draft-workbench .analysis-evidence{grid-row:2}
+}
