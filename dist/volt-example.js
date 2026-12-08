@@ -1,3 +1,4 @@
+import {mergedAssessment,evaluate,clone} from './core.js';
 // Source-checked example. These are example judgments, not a human review or a live MISP record.
 export const VOLT_EXAMPLE = {
   title: 'Volt Typhoon: what Zidane should investigate',
@@ -30,3 +31,41 @@ export const VOLT_EXAMPLE = {
     ['What is still unknown, and how confident are you?', 'Confidence is high that the selected excerpts support the described behaviors, subject to full-source review. Confidence that the same paths exist at Zidane is low. Asset inventories, supplier access, network paths and monitoring arrangements remain unknown.']
   ]
 };
+
+
+// Construct the demonstration from the frozen starter case, without saving a run.
+export function voltExampleBundle(baseline) {
+ const b=clone(baseline);
+ const details={
+  'VTX-01':{asset:['comms-edge','remote-support','supplier-context'],decision:'defer',why:'The advisory supports the behavior, but no externally reachable Zidane appliance is documented. Establish exposure before retaining a specific access-path finding.',function:'External communications and supplier support',path:'Only if a reachable appliance provides access to a supporting network.',specifics:'Ask network and supplier-support owners for an inventory of externally reachable equipment and approved access boundaries; record an answer or explicit absence.',requirement:'Determine whether externally reachable appliances and comparable vulnerabilities exist.',defense:'If exposure is confirmed, review authorized update and exposure-management practices.'},
+  'VTX-02':{asset:['supplier-context','enterprise-identity','remote-support'],decision:'retain',why:'Retain the supported general lesson about account governance for supplier and maintenance dependencies; no specific Zidane account or compromise is established.',function:'Supplier and maintenance support',path:'If supplier or maintenance identities exist, their permissions could affect supporting systems.',specifics:'Ask support owners to identify account owners, approved permissions, authentication and offboarding practices; document gaps before recommending changes.',requirement:'Establish account inventory, permissions and access boundaries.',defense:'Review account ownership, authorization and removal procedures with system owners.'},
+  'VTX-03':{asset:['supplier-context','enterprise-hosts','mission-power'],decision:'retain',why:'Retain a general defensive monitoring lesson supported by the advisory; whether comparable tools exist or are misused at Zidane is unconfirmed.',function:'Maintenance administration and mission-support visibility',path:'If approved native tools are used on supporting systems, misuse could blend into normal maintenance.',specifics:'Ask IT and operations to inventory authorized tools, identify available logs and agree on a safe baseline review; avoid operational changes without approval.',requirement:'Identify approved tools, normal maintenance patterns and available logging.',defense:'Review monitoring coverage for administrative activity with operations staff.'},
+  'VTX-04':{asset:['remote-support','enterprise-identity','ot-controls'],decision:'defer',why:'The RDP observation is supported, but no Zidane RDP route, administrator identity or comparable trust boundary is established. Defer a specific lateral-movement finding.',function:'Remote maintenance and operational continuity',path:'Only if an authorized remote support path and comparable account reach additional supporting systems.',specifics:'Ask architecture and maintenance owners to document permitted remote connections and trust boundaries; confirm RDP use before recommending technique-specific action.',requirement:'Confirm whether RDP exists and which support systems can be reached.',defense:'If comparable access exists, review authorized access controls with the responsible owners.'}
+ };
+ const records=b.candidates.map(candidate=>{
+  const f=VOLT_EXAMPLE.findings.find(x=>x.id===candidate.id&&x.quote===candidate.quote),d=details[candidate.id];
+  if(!f||!d)throw Error('Worked example source passages do not match the bundled starter case.');
+  const retain=d.decision==='retain';
+  const assessment=mergedAssessment({
+   evidence_status:'supports',evidence_reason:f.reviewCheck,required_access:f.access,
+   profile_asset_ids:d.asset,connection_status:'unknown',connection_reason:f.zidane,zidane_pathway:d.path,
+   targetable_function:d.function,consequence:f.consequence,next_step:f.proposedCheck,solution_specifics:d.specifics,
+   defensive_requirement:d.defense,intelligence_requirement:d.requirement,
+   assumptions:'A comparable support or administrative path might exist; the scenario does not establish it.',
+   unknowns:f.unknown,essential_unknowns:true,relevance:'generally instructive',
+   evidence_confidence:{level:'high',reason:'The selected advisory wording supports the reported behavior; this is partial source coverage, not independent review.'},
+   relevance_confidence:{level:retain?'medium':'low',reason:retain?'The defensive lesson applies to the stated support and maintenance context; the specific technical pathway is unconfirmed.':'A specific technical pathway requires architecture and access information not supplied in the scenario.'},
+   attack_ids:[f.technique],notes:'ATT&CK '+f.technique+': '+f.techniqueName+' [enterprise-attack] — '+f.reviewCheck,
+   analyst_decision:d.decision,decision_reason:d.why
+  });
+  const evaluation=evaluate(candidate,assessment,b.profile,b.ruleset,b.sources);
+  assessment.evaluation=evaluation;
+  return {candidate,source:b.sources[candidate.source_id],assessment,initial_evaluation:clone(evaluation),effective_evaluation:clone(evaluation),review_history:[]};
+ });
+ const summary=Object.fromEntries(VOLT_EXAMPLE.questions.map(([,answer],i)=>[String(i),answer]));
+ summary['5']='Retain two general defensive lessons: review supplier and maintenance account governance and safe monitoring of approved administrative tools. Defer appliance-specific and RDP-specific findings until the relevant paths are documented.';
+ summary['6']='Source confidence is high for these selected observations. Relevance confidence is medium for the two retained general lessons and low for the two deferred technical paths; actual Zidane exposure, architecture and access arrangements are not established.';
+ const run={id:'worked-example-volt',name:'Volt Typhoon worked example',campaign:b.campaign,baseline_id:b.id,analyst:'Worked example (illustrative analyst)',status:'complete',completed_at:null,elapsed_minutes:null,validation:null,summary,assessments:Object.fromEntries(records.map(r=>[r.candidate.id,r.assessment])),reviews:{}};
+ const counts={};for(const r of records){const key=r.effective_evaluation.decision;counts[key]=(counts[key]??0)+1;}
+ return {example:true,run,baseline:b,records,counts,reviewed_view:true,generated_at:null,quality:{reviewed_candidates:0,total_candidates:records.length,target_status:'not assessed',source_coverage_complete:false,summary_affected_by_review_changes:false}};
+}

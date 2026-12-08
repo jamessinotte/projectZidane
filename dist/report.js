@@ -31,8 +31,8 @@ export function clientReport(bundle) {
   const total=records.length, reviewed=quality.reviewed_candidates;
   const review = reviewed ? `${reviewed} of ${total} passages have a recorded reviewer decision. Reviewer names are self-declared.` : 'No reviewer decisions have been recorded.';
   return {
-    title: `${baseline.campaign} — Zidane case report`,
-    status: run.status === 'complete' ? 'Initial analysis completed' : 'Draft analysis',
+    title: `${baseline.campaign} — Zidane case report${bundle.example?' (worked example)':''}`,
+    status: bundle.example ? 'Illustrative completed analysis' : run.status === 'complete' ? 'Initial analysis completed' : 'Draft analysis',
     review,
     summaryChanged: quality.summary_affected_by_review_changes,
     sources: Object.values(baseline.sources).map(s=>({title:s.title,url:s.url,publisher:s.publisher,date:s.published,coverage:s.coverage,coverageNotes:s.coverage_notes})),

@@ -34,3 +34,31 @@ test('Draft PDF does not claim reviewer sign-off and combined PDF preserves illu
  assert.match(combinedReportBlocks(file).map(x=>x.text).join('\n'),/Worked example/);
  assert.ok((await pdfLib.PDFDocument.load(await createCombinedPdf(file,pdfLib))).getPageCount()>=1);
 });
+
+test('Volt worked example uses actual report decisions and PDF builder without creating review records',async()=>{
+ const {voltExampleBundle}=await import('../dist/volt-example.js');
+ const {clientReport,clientReportMarkdown}=await import('../dist/report.js');
+ const baseline=seed.baseline.find(b=>b.id==='starter-volt-slides'), before=JSON.stringify(baseline);
+ const b=voltExampleBundle(baseline), report=clientReport(b);
+ assert.equal(JSON.stringify(baseline),before);
+ assert.equal(b.run.status,'complete');
+ assert.equal(b.records.length,4);
+ assert.deepEqual(b.counts,{defer:2,retain:2});
+ assert.equal(report.questions.length,7);
+ assert.equal(report.attackMappings.length,4);
+ assert.equal(b.quality.reviewed_candidates,0);
+ assert.match(report.title,/worked example/);
+ assert.match(report.review,/No reviewer decisions/);
+ assert.equal(C.mispReadiness(b).ready,true);
+ for(const item of b.records){
+  assert.equal(item.review_history.length,0);
+  assert.deepEqual(item.effective_evaluation,C.evaluate(item.candidate,item.assessment,b.baseline.profile,b.baseline.ruleset,b.baseline.sources));
+  assert.ok(item.assessment.solution_specifics&&item.assessment.intelligence_requirement);
+  assert.ok(item.assessment.decision_reason&&item.assessment.unknowns);
+ }
+ const md=clientReportMarkdown(report), blocks=caseReportBlocks(b).map(x=>x.text).join('\n');
+ assert.match(md,/Retained/);assert.match(md,/Deferred/);assert.match(md,/Specific steps/);
+ assert.match(blocks,/READ-ONLY WORKED EXAMPLE/);assert.match(blocks,/No independent review recorded/);
+ assert.doesNotMatch(blocks,/Recorded review sign-off/);
+ assert.ok((await pdfLib.PDFDocument.load(await createCasePdf(b,pdfLib))).getPageCount()>1);
+});

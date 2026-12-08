@@ -8,7 +8,7 @@ import {archiveHtml,snapshotHtml,printSnapshot} from './combined-area.js';
 import {openStorage, memoryStorage, StaleWorkspaceError} from './storage.js';
 import {LocalAssistant, MODELS} from './assistant.js';
 import {extractMessages,parseExtractedPassages,triageMessages,parseTriageDraft,splitPastedArticle,MAX_PASTED_ARTICLE} from './ai-filter.js';
-import {VOLT_EXAMPLE} from './volt-example.js';
+import {VOLT_EXAMPLE,voltExampleBundle} from './volt-example.js';
 import {clientReport, clientReportMarkdown} from './report.js';
 import {ATTACK_VERSION,ATTACK_DOMAINS,getAttackCatalog,loadAttackCatalog,listTacticTechniques,techniqueById} from './attack-catalog.js';
 import {mappingBatches,parseTechniqueDraft,verifyTechniqueSuggestions,techniqueNote} from './attack-ai.js';
@@ -123,6 +123,8 @@ async function generateCombined(){
 }
 const assistantState = {pending:false, status:'', activity:null, result:null};
 let storage, envelope, state, busy=false, dirty=false, otherTab=false, toastTimer;
+let exampleBaseline;
+const exampleBundle=()=>voltExampleBundle(exampleBaseline);
 const repo = () => new C.Repository(state);
 const records = kind => repo().list(kind);
 const data = (kind,id) => repo().get(kind,id).data;
@@ -332,18 +334,30 @@ function guidePage(embedded=false){return `${embedded?'':head('User manual','Pro
 function exampleAiTip(label,prompt){
  return `<section class="example-ai-tip"><div><strong>How AI can help with ${h(label)}</strong><p>In an interactive case, first use <b>Find evidence with AI</b> to collect source passages, then use the AI tool in the corresponding analysis section. For extra questions, try: “${h(prompt)}” Verify all suggestions against the original source.</p></div>${btn('Try this in your own case','new-run','data-case="starter-volt-slides"','small','arrow')}</section>`;
 }
+
+function exampleAssessmentSteps(record){
+ const a=record.assessment,e=record.effective_evaluation;
+ const fields=items=>'<dl>'+items.map(([label,value])=>'<div><dt>'+h(label)+'</dt><dd>'+h(value)+'</dd></div>').join('')+'</dl>';
+ const profile=exampleBaseline.profile.assets.filter(p=>a.profile_asset_ids.includes(p.id)).map(p=>p.name+' ('+p.status+')').join('; ');
+ return '<details class="passage-example"><summary>Completed example evidence assessment</summary>'
+  +'<h4>1. Evidence and access</h4>'+fields([['Source support',a.evidence_status],['Evidence explanation',a.evidence_reason],['Required access',a.required_access],['ATT&CK mapping',a.attack_ids.join(', ')]])
+  +'<h4>2. Connection to Zidane</h4>'+fields([['Company context',profile],['Connection status',a.connection_status],['Connection explanation',a.connection_reason],['Possible pathway',a.zidane_pathway],['Function affected',a.targetable_function],['Potential impact',a.consequence]])
+  +'<h4>3. Actions and uncertainty</h4>'+fields([['Next action',a.next_step],['Specific follow-up',a.solution_specifics],['Defensive requirement',a.defensive_requirement],['Intelligence requirement',a.intelligence_requirement],['Assumptions',a.assumptions],['Unknowns',a.unknowns],['Essential unknowns',a.essential_unknowns?'Yes':'No']])
+  +'<h4>4. Confidence and decision</h4>'+fields([['Relevance',a.relevance],['Source confidence',a.evidence_confidence.level+' — '+a.evidence_confidence.reason],['Zidane relevance confidence',a.relevance_confidence.level+' — '+a.relevance_confidence.reason],['Analyst decision',e.decision],['Decision rationale',e.reason],['Review status','No independent review recorded']])+'</details>';
+}
 function examplePage(){
  const e=VOLT_EXAMPLE;
+ const example=exampleBaseline?exampleBundle():null;
  const current=['about','evidence','overview','attack','zidane','report'].includes(ui.exampleTab)?ui.exampleTab:'about';
  const sourceLink=(page,label)=>`<a href="${h(e.sourceUrl)}#page=${page}" target="_blank" rel="noopener noreferrer">${h(label)}</a>`;
- const answers=(indexes)=>indexes.map(i=>`<div class="example-answer"><h3>${h(e.questions[i][0])}</h3><p>${h(e.questions[i][1])}</p></div>`).join('');
+ const answers=(indexes)=>indexes.map(i=>`<div class="example-answer"><h3>${h(e.questions[i][0])}</h3><p>${h(example?.run.summary[String(i)]??e.questions[i][1])}</p></div>`).join('');
  const smallSource=`<p class="small">Source: <a href="${h(e.sourceUrl)}" target="_blank" rel="noopener noreferrer">${h(e.sourceTitle)}</a> · ${h(e.sourceDate)}. This walkthrough covers selected excerpts, not a full investigation.</p>`;
  const about=`<section class="guide-lead"><div class="guide-kicker">ABOUT ZIDANE</div><h2>A fictional transportable microreactor project</h2><p>Zidane's scenario involves providing dependable power, potentially including remote or mission-critical uses. Suppliers, logistics, transport and maintenance are relevant to its mission. The scenario does not confirm its exact networks, accounts, remote connections or industrial control architecture.</p></section>
  <section class="panel guide-section"><h2>What is this example supposed to show?</h2><p>We take a public cyber threat advisory about <strong>Volt Typhoon</strong>, identify four documented attacker behaviors, connect each to an ATT&CK technique, and ask whether a similar vulnerability or access path could matter to Zidane.</p><div class="guide-example"><strong>The important distinction</strong><p><b>Reported incident:</b> The advisory concerns other organizations. <b>Zidane analysis:</b> The possible consequences and recommendations are hypothetical until the project confirms its actual systems.</p></div>${smallSource}
  <div class="button-row">${btn('Next: review source evidence','tab','data-group="exampleTab" data-tab="evidence"','primary','arrow')}</div></section>`;
  const evidence=`<section class="panel"><h2>1. Evidence from the report</h2><p>Start with the source's words. Each observation is about the reported victims, not about Zidane. Use the page links to check the surrounding context.</p></section>
  <div class="example-findings">${e.findings.map((f,i)=>`<article class="example-finding"><div class="example-finding-head"><div><span class="eyebrow">Source passage ${i+1} of ${e.findings.length}</span><h3>${h(f.title)}</h3></div>${sourceLink(f.page,'CISA advisory · page '+f.page)}</div>
- <dl><div><dt>Quoted source wording</dt><dd>“${h(f.quote)}”</dd></div><div><dt>Plain-language observation</dt><dd>${h(f.observation)}</dd></div><div><dt>What access was involved?</dt><dd>${h(f.access)}</dd></div><div><dt>Source verification</dt><dd>${h(f.reviewCheck)}</dd></div></dl></article>`).join('')}</div>
+ <dl><div><dt>Quoted source wording</dt><dd>“${h(f.quote)}”</dd></div><div><dt>Plain-language observation</dt><dd>${h(f.observation)}</dd></div><div><dt>What access was involved?</dt><dd>${h(f.access)}</dd></div><div><dt>Source verification</dt><dd>${h(f.reviewCheck)}</dd></div></dl>${example?exampleAssessmentSteps(example.records[i]):''}</article>`).join('')}</div>
  ${exampleAiTip('evidence','Explain what each quoted passage supports, where the evidence is located, and what it does not establish.')}
  <div class="button-row">${btn('Next: understand the case','tab','data-group="exampleTab" data-tab="overview"','primary','arrow')}</div>`;
  const overview=`<section class="panel"><h2>2. Case overview</h2><p>This section focuses entirely on the real-world advisory. It does not assume the same attack happened to Zidane.</p><div class="guide-example"><strong>One-paragraph incident summary</strong><p>${h(e.summary)}</p></div>${answers([0,1,2])}${smallSource}</section>
@@ -361,41 +375,14 @@ function examplePage(){
  <section class="panel"><h2>Suggested next steps</h2><p class="small">These are planning recommendations to validate against Zidane's real environment, not claims that the listed systems exist.</p><ol class="example-actions">${e.actions.map(a=>`<li>${h(a)}</li>`).join('')}</ol>${answers([4,5,6])}</section>
  ${exampleAiTip('Zidane relevance','Explain which behavior might be relevant to a transportable microreactor project. Separate known scenario facts, assumptions, possible impact and questions to check.')}
  <div class="button-row">${btn('Next: example report','tab','data-group="exampleTab" data-tab="report"','primary','arrow')}</div>`;
- const report=`<section class="panel example-report"><div class="section-head"><div><h2>5. Example case report</h2><p>This is how the results can be combined into one document.</p></div>${btn('Download example report','download-volt-example','','small','download')}</div>
- <h3>Incident summary</h3><p>${h(e.summary)}</p><div class="example-report-answers">${answers([0,1,2])}</div>
- <hr class="separator"><h3>ATT&CK analysis</h3><p>These are analyst-selected mappings supported by the cited advisory excerpts. Verify them before including them in a final intelligence report.</p>${answers([3])}
- ${e.findings.map(f=>`<div class="example-report-line"><strong>${h(f.techniqueName)} (${h(f.technique)})</strong> · ${h(f.tactic)}<p>${h(f.observation)} ${sourceLink(f.page,'Source page '+f.page)}</p><p><b>Source check:</b> ${h(f.reviewCheck)}</p></div>`).join('')}
- <hr class="separator"><h3>Relevance to Zidane</h3><div class="example-rating"><strong>${h(e.rating)}</strong><span>${h(e.ratingReason)}</span></div>${answers([4,5,6])}
- <h3>Recommended checks</h3><ol class="example-actions">${e.actions.map(a=>`<li>${h(a)}</li>`).join('')}</ol>
- <hr class="separator"><h3>Review status and limitations</h3><p>${h(e.review)}</p><p>${h(e.scope)}</p>${smallSource}</section>
- <div class="button-row">${btn('Download this example','download-volt-example','','primary','download')}${btn('Start your own analysis','new-run','data-case="starter-volt-slides"','small','plus')}</div>`;
+ const report=example?renderCaseReport(example,true):alert('The bundled example could not be loaded. Refresh to try again.','warning');
  const content={about,evidence,overview,attack,zidane,report};
  return `${head('WORKED EXAMPLE','Volt Typhoon: from report to Zidane','A read-only walkthrough using selected CISA advisory passages. Follow the same steps as the analysis workspace.')}
  <section class="example-intro"><div class="example-intro-main"><div class="eyebrow">Guided source-based walkthrough</div><h2>${h(e.title)}</h2><p>${h(e.scope)}</p><div class="button-row"><a class="btn small" href="${h(e.sourceUrl)}" target="_blank" rel="noopener noreferrer">Read CISA advisory</a>${btn('Download example report','download-volt-example','','small','download')}${btn('Start your own analysis','new-run','data-case="starter-volt-slides"','small','plus')}</div></div><aside class="example-review"><strong>Not an independent review</strong><p>${h(e.review)}</p><span>${h(e.sourceDate)}</span></aside></section>
  ${tabs([['about','About Zidane'],['evidence','Evidence'],['overview','Case overview'],['attack','ATT&CK techniques'],['zidane','Relevance to Zidane'],['report','Example report']],current,'exampleTab')}
  ${content[current]}`;
 }
-function exampleMarkdown(){
- const e=VOLT_EXAMPLE;
- const lines=[`# ${e.title}`,'',e.scope,'',`**Review status:** ${e.review}`,'',
-  `**Source:** ${e.sourceTitle} (${e.sourceDate})`,e.sourceUrl,'',
-  '## 1. Case overview','',e.summary,''];
- const appendAnswers=indexes=>{for(const i of indexes){const [q,a]=e.questions[i];lines.push(`### ${q}`,'',a,'');}};
- appendAnswers([0,1,2]);
- lines.push('## 2. Source evidence','');
- for(const f of e.findings)lines.push(`### ${f.title}`,'',`Source: ${e.sourceUrl}#page=${f.page}`,'',`Excerpt: “${f.quote}”`,'',`Observation: ${f.observation}`,'',`Required access: ${f.access}`,'',`Source check: ${f.reviewCheck}`,'');
- lines.push('## 3. ATT&CK analysis','',
-  'These ATT&CK mappings are examples based on selected source excerpts; they must be checked against the original advisory.','');
- appendAnswers([3]);
- for(const f of e.findings)lines.push(`### ${f.techniqueName} (${f.technique})`,'',`Attacker goal: ${f.tactic} — ${f.attackerGoal}`,'',`MITRE technique reference: ${f.techniqueUrl}`,'',`Evidence: ${f.observation} (${e.sourceUrl}#page=${f.page})`,'',`Mapping rationale and limitation: ${f.reviewCheck}`,'');
- lines.push('## 4. Relevance to Zidane','',`**Assessment:** ${e.rating}`,'',e.ratingReason,'');
- appendAnswers([4,5,6]);
- for(const f of e.findings)lines.push(`### ${f.title}: possible Zidane connection`,'',`Zidane question: ${f.zidane}`,'',`Possible consequence: ${f.consequence}`,'',`Recommended check: ${f.proposedCheck}`,'',`Still unknown: ${f.unknown}`,'');
- lines.push('## 5. Recommended checks','');
- for(const [i,a] of e.actions.entries())lines.push(`${i+1}. ${a}`);
- lines.push('','## 6. Limitations and review','',e.scope,'',e.review,'');
- return lines.join('\n');
-}
+function exampleMarkdown(){return clientReportMarkdown(clientReport(exampleBundle()));}
 function runTable(runs){return table(['Analysis','Status',''],runs.map(r=>`<tr><td class="table-title"><strong>${h(r.data.name)}</strong><span class="small">${h(r.data.campaign)} · ${h(r.data.analyst)}</span></td><td>${badge(r.data.status)}</td><td>${textBtn('Continue','open-run',`data-id="${h(r.id)}"`)}</td></tr>`));}
 
 function sourcesPage(embedded=false) {
@@ -783,29 +770,31 @@ function guidedAssistantPanel(b,run,section){
  <div id="assistant-result" class="assistant-result" ${visible?'':'hidden'}><div class="assistant-result-head"><strong>AI draft — verify with source</strong><span id="assistant-result-meta">${visible?h(result.modelLabel):''}</span></div><p id="assistant-output">${visible?h(result.answer):''}</p><p class="assistant-note">This is a draft, not a verified finding. Nothing is automatically saved to your case.</p>${btn('Copy draft','copy-assistant',`id="assistant-copy" ${visible?'':'disabled'}`,'small')}${btn('Download draft','download-assistant',`id="assistant-download" ${visible?'':'disabled'}`,'small','download')}</div></div></details>`;
 }
 
-function mispExportCard(runId){
- const bundle=C.buildBundle(repo(),runId,true),status=C.mispReadiness(bundle);
+function mispExportCard(runId,exampleBundle=null){
+ const bundle=exampleBundle??C.buildBundle(repo(),runId,true),status=C.mispReadiness(bundle);
  const completed=bundle.run.status==='complete',own=C.identity(bundle.run.analyst)===C.identity(actor);
- const next=status.ready?btn('Download MISP JSON','export-misp','data-id="'+h(runId)+'"','primary','download'):!completed&&own?btn('Finish analysis','open-run-finish','data-id="'+h(runId)+'"','primary small'):'';
+ const next=exampleBundle?'<p class="small">Demonstration only. Export MISP JSON in your own completed case; this example is not a live intelligence event.</p>':status.ready?btn('Download MISP JSON','export-misp','data-id="'+h(runId)+'"','primary','download'):!completed&&own?btn('Finish analysis','open-run-finish','data-id="'+h(runId)+'"','primary small'):'';
  return '<section class="panel misp-export-card"><div class="row between"><div><h2>Export to MISP</h2><p>Export retained intelligence, source references, ATT&CK mappings and a readable event report. No second reviewer required.</p></div>'+badge(status.ready?'retain':'defer',status.ready?'Ready to export':'Not ready yet')+'</div><div class="misp-export-progress"><div><strong>'+status.retained+'</strong><small>Retained findings</small></div><div><strong>'+status.reviewedRetained+'</strong><small>Previously reviewed retains (if any)</small></div></div>'+(status.ready?'<p>Ready. Analyst-only findings are labeled as not independently reviewed. Deferred and excluded findings stay in your case report.</p>':'<p><strong>What is left?</strong></p><ul class="misp-checklist">'+status.issues.map(i=>'<li>'+h(i)+'</li>').join('')+'</ul>')+next+'<details class="triage-details"><summary>How to use the file in MISP</summary><ol><li>Download the MISP JSON event.</li><li>Import it into your authorized MISP instance.</li><li>Check the imported event, report, tags and distribution before publishing.</li></ol><p class="small">Organization only · unpublished · not marked for IDS · severity undefined. No MISP server is contacted. <a href="https://misp-standard.org/formats/core/" target="_blank" rel="noopener noreferrer">MISP format</a></p></details></section>';
 }
 
-function clientReportView(runId){
- const bundle=C.buildBundle(repo(),runId,true);
+function clientReportView(runId){return renderCaseReport(C.buildBundle(repo(),runId,true));}
+function renderCaseReport(bundle,example=false){
+ const runId=bundle.run.id;
  const report=clientReport(bundle),profile=bundle.baseline.profile;
+ const edit=(label,tab)=>example?'':btn(label,'tab','data-group="analysisTab" data-tab="'+tab+'"','small');
  const display=value=>h(value||'Not entered yet.');
  const questions=(items)=>items.map(q=>`<div><h3>${h(q.question)}</h3><p>${display(q.answer)}</p></div>`).join('');
  const sources=`<section class="panel report-section"><h2>Source reports</h2>
   ${report.sources.length?report.sources.map(source=>`<div class="report-source">${link(source.url,source.title)}<p>${h(source.publisher)} · ${h(source.date)} · ${h(source.coverage)} coverage</p></div>`).join(''):'<p>No sources recorded.</p>'}
   <p class="small">The report reflects only passages saved to this case, not necessarily an entire source document.</p></section>`;
  const mappings=report.attackMappings??[];
- return `<section class="report-heading"><div><div class="eyebrow">YOUR CASE REPORT</div><h2>${h(report.title)}</h2><p>${h(report.status)} · Analyst: ${h(bundle.run.analyst)} · ${h(report.review)}</p></div><div class="button-row">${btn('Download report PDF','download-case-pdf','data-id="'+h(runId)+'"','primary','download')}${btn('Print / save PDF','print-client-report','','small')}${btn('Download Markdown','download-client-report','','small','download')}</div></section>
- <p class="report-note">This preview combines your saved work. Edit each tab to update the report.</p>${mispExportCard(runId)}
+ return `<section class="report-heading"><div><div class="eyebrow">${example?'WORKED EXAMPLE · CASE REPORT':'YOUR CASE REPORT'}</div><h2>${h(report.title)}</h2><p>${h(report.status)} · Analyst: ${h(bundle.run.analyst)} · ${h(report.review)}</p></div><div class="button-row">${btn('Download report PDF',example?'download-example-pdf':'download-case-pdf',example?'':'data-id="'+h(runId)+'"','primary','download')}${example?'':btn('Print / save PDF','print-client-report','','small')}${btn('Download Markdown',example?'download-volt-example':'download-client-report','','small','download')}</div></section>
+ <p class="report-note">${example?'This read-only example uses the same report renderer and export format as your own completed case. Decisions are illustrative; no analyst or reviewer record has been saved.':'This preview combines your saved work. Edit each tab to update the report.'}</p>${mispExportCard(runId,example?bundle:null)}
  ${report.summaryChanged?alert('Reviewer decisions changed. Recheck the initial case answers before using them as final.','warning'):''}
  <section class="panel report-section"><h2>About Project Zidane</h2><p>Project Zidane is a fictional transportable microreactor program. Cybersecurity findings here are possible risks to evaluate—not evidence that Zidane was targeted.</p><p class="small">${h(profile?.notes||'Specific systems and architecture are not independently confirmed.')}</p></section>
  ${sources}
- <section class="panel report-section"><div class="section-head"><div><h2>1. Case overview</h2><p>What the original cybersecurity report says happened.</p></div>${btn('Edit overview','tab','data-group="analysisTab" data-tab="general-summary"','small')}</div><div class="report-answers">${questions(report.questions.filter(q=>q.index<3))}</div></section>
- <section class="panel report-section"><div class="section-head"><div><h2>2. ATT&CK analysis</h2><p>Attack techniques matched to evidence passages by the analyst.</p></div>${btn('Edit techniques','tab','data-group="analysisTab" data-tab="attack"','small')}</div>
+ <section class="panel report-section"><div class="section-head"><div><h2>1. Case overview</h2><p>What the original cybersecurity report says happened.</p></div>${edit('Edit overview','general-summary')}</div><div class="report-answers">${questions(report.questions.filter(q=>q.index<3))}</div></section>
+ <section class="panel report-section"><div class="section-head"><div><h2>2. ATT&CK analysis</h2><p>Attack techniques matched to evidence passages by the analyst.</p></div>${edit('Edit techniques','attack')}</div>
  <h3>What methods did the attackers use?</h3><p>${display(report.questions.find(q=>q.index===3)?.answer)}</p>
  <p class="small">ATT&CK technique mappings are analyst-selected and must be verified against the original report. The full picker uses MITRE ATT&CK v${ATTACK_VERSION}.</p>
  ${mappings.length?mappings.map(t=>`<article class="report-finding report-attack-mapping"><h3>${t.url?link(t.url,(t.name||'Technique')+' ('+t.id+')'):h((t.name||'Technique')+' ('+t.id+')')}</h3>
@@ -814,8 +803,8 @@ function clientReportView(runId){
   <p><strong>Why it matches:</strong> ${display(t.reason)}</p>
   <p><strong>Possible Zidane connection:</strong> ${display(t.connection)}</p>
   <p class="small">Analyst mapping · Not independently verified</p></article>`).join(''):'<p>No ATT&CK techniques mapped yet. Use the ATT&CK techniques tab to select and link methods to evidence.</p>'}</section>
- <section class="panel report-section"><div class="section-head"><div><h2>3. Relevance to Zidane</h2><p>Potential exposure, practical actions and remaining unknowns.</p></div>${btn('Edit Zidane analysis','tab','data-group="analysisTab" data-tab="zidane-summary"','small')}</div><div class="report-answers">${questions(report.questions.filter(q=>q.index>=4))}</div></section>
- <section class="report-section"><div class="section-head"><div><h2>4. Evidence and proposed actions</h2><p>Each source passage, the analyst's assessment, and the recommended next step.</p></div>${btn('Edit evidence','tab','data-group="analysisTab" data-tab="assessment"','small')}</div>
+ <section class="panel report-section"><div class="section-head"><div><h2>3. Relevance to Zidane</h2><p>Potential exposure, practical actions and remaining unknowns.</p></div>${edit('Edit Zidane analysis','zidane-summary')}</div><div class="report-answers">${questions(report.questions.filter(q=>q.index>=4))}</div></section>
+ <section class="report-section"><div class="section-head"><div><h2>4. Evidence and proposed actions</h2><p>Each source passage, the analyst's assessment, and the recommended next step.</p></div>${edit('Edit evidence','assessment')}</div>
  ${report.findings.length?report.findings.map(f=>`<article class="panel report-finding"><div class="report-finding-head"><div><h3>${h(f.title)}</h3><p>${h(f.review)}</p></div><span class="report-status">${h(f.decision)}</span></div>
  ${f.decisionReason?`<p class="small">Decision reason: ${h(f.decisionReason)}</p>`:''}
  <div class="report-columns"><div><h4>What the source says</h4><blockquote>${display(f.quote)}</blockquote><p>${link(f.sourceUrl,f.sourceTitle)}${f.location?' · '+h(f.location):''}</p><p><strong>Observation:</strong> ${display(f.observation)}</p><p><strong>Access involved:</strong> ${display(f.requiredAccess)}</p>
@@ -1607,11 +1596,13 @@ document.addEventListener('click',async event=>{
   else if(action==='print-combined'){printSnapshot(await activeCombinedFile({support:false}));}
   else if(action==='export-combined'){const file=await activeCombinedFile({support:false});download('zidane_combined_threat_assessment.md',reportText(file),'text/markdown;charset=utf-8');notify('Combined assessment downloaded.');}
   else if(action==='export-triage'){download('zidane_intelligence_triage.json',C.jsonText(exportIntelligence(intelligenceView())));notify('Local triage and cross-report context exported. No MISP server contacted.');}
-  else if(action==='download-case-pdf'||action==='download-combined-pdf'){
+  else if(action==='download-example-pdf'||action==='download-case-pdf'||action==='download-combined-pdf'){
    target.disabled=true;
    try{
     const pdf=await import('./case-pdf.js');
-    if(action==='download-case-pdf'){
+    if(action==='download-example-pdf'){
+      download('zidane-volt-typhoon-worked-example.pdf',await pdf.createCasePdf(exampleBundle()),'application/pdf');
+     }else if(action==='download-case-pdf'){
      const runId=id||ui.exportRun||ui.runId;if(!runId)throw Error('Choose a saved case report.');
      const bundle=C.buildBundle(repo(),runId,true);download(pdf.casePdfName(bundle),await pdf.createCasePdf(bundle),'application/pdf');
     }else{
@@ -1760,13 +1751,13 @@ async function boot(){
  try{
   try{storage=await openStorage();}catch{storage=memoryStorage();}
   envelope=await storage.load();
-  if(!envelope){const response=await fetch(new URL('./seed.json',import.meta.url));if(!response.ok)throw new Error('Starter data could not be loaded. Refresh the page to try again.');const initial=C.seedWorkspace(await response.json());try{envelope=await storage.save(initial,0);}catch(error){if(error instanceof StaleWorkspaceError)envelope=await storage.load();else throw error;}}
+  if(!envelope){const response=await fetch(new URL('./seed.json',import.meta.url));if(!response.ok)throw new Error('Starter data could not be loaded. Refresh the page to try again.');const seed=await response.json();exampleBaseline=seed.baseline.find(b=>b.id==='starter-volt-slides');const initial=C.seedWorkspace(seed);try{envelope=await storage.save(initial,0);}catch(error){if(error instanceof StaleWorkspaceError)envelope=await storage.load();else throw error;}}
   else {
    // Earlier cases remain untouched; add new starter cases when the brief is available.
-   try{const response=await fetch(new URL('./seed.json',import.meta.url));if(response.ok){const updated=C.clone(envelope.workspace);if(await C.addBriefStarterCases(updated,await response.json()))envelope=await storage.save(updated,envelope.revision);}}
+   try{const response=await fetch(new URL('./seed.json',import.meta.url));if(response.ok){const seed=await response.json();exampleBaseline=seed.baseline.find(b=>b.id==='starter-volt-slides');const updated=C.clone(envelope.workspace);if(await C.addBriefStarterCases(updated,seed))envelope=await storage.save(updated,envelope.revision);}}
    catch(error){if(error instanceof StaleWorkspaceError)envelope=await storage.load();else console.warn('Could not add updated starter cases:',error);}
   }
-  state=envelope.workspace;if(state.triage_weights===undefined){const migrated=C.clone(state);migrated.triage_weights=C.clone(ui.triageWeights);try{envelope=await storage.save(migrated,envelope.revision);state=envelope.workspace;}catch(error){if(error instanceof StaleWorkspaceError){envelope=await storage.load();state=envelope.workspace;}else console.warn('Could not save review settings:',error);}}applyWorkspaceWeights();const next=workflowPage(ui.page);if(next.page!==ui.page){Object.assign(ui,next.options,{page:next.page});history.replaceState(null,'',`#/${next.page}`);}render();
+  state=envelope.workspace;if(!exampleBaseline)exampleBaseline=state.collections.baseline['starter-volt-slides']?.data;if(state.triage_weights===undefined){const migrated=C.clone(state);migrated.triage_weights=C.clone(ui.triageWeights);try{envelope=await storage.save(migrated,envelope.revision);state=envelope.workspace;}catch(error){if(error instanceof StaleWorkspaceError){envelope=await storage.load();state=envelope.workspace;}else console.warn('Could not save review settings:',error);}}applyWorkspaceWeights();const next=workflowPage(ui.page);if(next.page!==ui.page){Object.assign(ui,next.options,{page:next.page});history.replaceState(null,'',`#/${next.page}`);}render();
  }catch(error){app.innerHTML=`<div class="boot"><span class="boot-symbol">Z</span><h1>The workspace could not open</h1><p>${h(error.message)}</p><p>Refresh the page to try again. Existing browser data has not been cleared.</p></div>`;}
 }
 boot();

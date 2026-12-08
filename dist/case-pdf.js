@@ -14,6 +14,7 @@ export function caseReportBlocks(bundle){
  const reviewed=quality.reviewed_candidates,total=records.length;
  const reviewStatus=reviewed===total&&total>0&&run.status==='complete'?'Reviewed — all findings have recorded reviewer decisions':reviewed?'Partially reviewed — '+reviewed+'/'+total+' findings':'No independent review recorded';
  add('title',report.title);add('subtitle','CASE REPORT / DEFENSIVE THREAT INTELLIGENCE');
+ if(bundle.example)add('small','READ-ONLY WORKED EXAMPLE — Illustrative analyst judgments, not a saved case, live MISP event or independent review.');
  line('Analyst',run.analyst);line('Reviewer(s)',list(reviewers));
  line('Analysis status',run.status==='complete'?'Completed':'Draft — unfinished work may be included');
  line('Review status',reviewStatus);line('Completed',date(run.completed_at));line('Exported',date(bundle.generated_at));
