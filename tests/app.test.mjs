@@ -33,6 +33,9 @@ test('browser workflow handles unsupported AI and a pending request across passa
   await waitFor(()=>document.querySelector('[data-action="new-run"]'));
   // The worked example opens without creating or changing an analyst run.
   document.querySelector('[data-nav="example"]').click();
+  assert.match(document.querySelector('.report-heading').textContent,/WORKED EXAMPLE/);
+  assert.match(document.querySelector('.content').textContent,/Finding decisions at a glance/);
+  assert.equal(document.querySelector('[data-group="exampleTab"][data-tab="report"]').getAttribute('aria-selected'),'true');
   document.querySelector('[data-group="exampleTab"][data-tab="evidence"]').click();
   assert.equal(document.querySelectorAll('.example-findings .passage-example').length,4);
   assert.match(document.querySelector('.example-findings .passage-example').textContent,/Check source.*Connect to Zidane.*Impact & action.*Decide/s);

@@ -62,7 +62,7 @@ const line = (value,label) => `<div class="readonly-field"><dt>${h(label)}</dt><
 const niceDate = value => { const date=new Date(value); return Number.isNaN(date.getTime())?'Unknown':date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}); };
 
 let actor='Analyst'; try{actor=localStorage.getItem('zidane-actor')||'Analyst';}catch{}
-const ui={page:location.hash.slice(2) in pages?location.hash.slice(2):'overview',runId:null,candidateId:null,exampleTab:'about',analysisTab:'assessment',attackDomain:'enterprise-attack',attackTactic:'all',assessmentStep:0,reviewRunId:null,reviewCandidateId:null,reviewTab:'records',configTab:'profile',profileVersion:null,rulesVersion:null,evidenceCampaign:'all',leftRun:null,rightRun:null,exportRun:null,reviewedExport:false,modal:null,mobileMenu:false,imports:[]};
+const ui={page:location.hash.slice(2) in pages?location.hash.slice(2):'overview',runId:null,candidateId:null,exampleTab:'report',analysisTab:'assessment',attackDomain:'enterprise-attack',attackTactic:'all',assessmentStep:0,reviewRunId:null,reviewCandidateId:null,reviewTab:'records',configTab:'profile',profileVersion:null,rulesVersion:null,evidenceCampaign:'all',leftRun:null,rightRun:null,exportRun:null,reviewedExport:false,modal:null,mobileMenu:false,imports:[]};
 const assistant = new LocalAssistant();
 const assistantModels=[['cloud','OpenAI (recommended)'],...MODELS.map(m=>[m.id,'On-device: '+m.label])];
 const triageAi={pending:false,context:null,model:null,status:'',answer:'',meta:'',models:assistantModels};
@@ -175,7 +175,7 @@ function aboutWorkflowPage(){
 }
 
 function navigate(page,options={}) {
- if(busy||!allowLeave())return;cancelDiscovery();const next=workflowPage(page,options);Object.assign(ui,next.options,{page:next.page,mobileMenu:false,modal:null});dirty=false;location.hash=`/${next.page}`;render();window.scrollTo({top:0});
+ if(busy||!allowLeave())return;cancelDiscovery();const next=workflowPage(page,options);if(next.page==='example'&&ui.page!=='example')ui.exampleTab='report';Object.assign(ui,next.options,{page:next.page,mobileMenu:false,modal:null});dirty=false;location.hash=`/${next.page}`;render();window.scrollTo({top:0});
 }
 async function commit(callback,message,after) {
  if(busy)return;busy=true;document.documentElement.setAttribute('aria-busy','true');
@@ -348,7 +348,7 @@ function exampleAssessmentSteps(record){
 function examplePage(){
  const e=VOLT_EXAMPLE;
  const example=exampleBaseline?exampleBundle():null;
- const current=['about','evidence','overview','attack','zidane','report'].includes(ui.exampleTab)?ui.exampleTab:'about';
+ const current=['about','evidence','overview','attack','zidane','report'].includes(ui.exampleTab)?ui.exampleTab:'report';
  const sourceLink=(page,label)=>`<a href="${h(e.sourceUrl)}#page=${page}" target="_blank" rel="noopener noreferrer">${h(label)}</a>`;
  const answers=(indexes)=>indexes.map(i=>`<div class="example-answer"><h3>${h(e.questions[i][0])}</h3><p>${h(example?.run.summary[String(i)]??e.questions[i][1])}</p></div>`).join('');
  const smallSource=`<p class="small">Source: <a href="${h(e.sourceUrl)}" target="_blank" rel="noopener noreferrer">${h(e.sourceTitle)}</a> · ${h(e.sourceDate)}. This walkthrough covers selected excerpts, not a full investigation.</p>`;
@@ -356,7 +356,7 @@ function examplePage(){
  <section class="panel guide-section"><h2>What is this example supposed to show?</h2><p>We take a public cyber threat advisory about <strong>Volt Typhoon</strong>, identify four documented attacker behaviors, connect each to an ATT&CK technique, and ask whether a similar vulnerability or access path could matter to Zidane.</p><div class="guide-example"><strong>The important distinction</strong><p><b>Reported incident:</b> The advisory concerns other organizations. <b>Zidane analysis:</b> The possible consequences and recommendations are hypothetical until the project confirms its actual systems.</p></div>${smallSource}
  <div class="button-row">${btn('Next: review source evidence','tab','data-group="exampleTab" data-tab="evidence"','primary','arrow')}</div></section>`;
  const evidence=`<section class="panel"><h2>1. Evidence from the report</h2><p>Start with the source's words. Each observation is about the reported victims, not about Zidane. Use the page links to check the surrounding context.</p></section>
- <div class="example-findings">${e.findings.map((f,i)=>`<article class="example-finding"><div class="example-finding-head"><div><span class="eyebrow">Source passage ${i+1} of ${e.findings.length}</span><h3>${h(f.title)}</h3></div>${sourceLink(f.page,'CISA advisory · page '+f.page)}</div>
+ <div class="example-findings">${e.findings.map((f,i)=>`<article class="example-finding"><div class="example-finding-head"><div><span class="eyebrow">Source passage ${i+1} of ${e.findings.length}</span><h3>${h(f.title)}</h3></div><div class="button-row">${example?badge(example.records[i].effective_evaluation.decision):''}${sourceLink(f.page,'CISA advisory · page '+f.page)}</div></div>
  <dl><div><dt>Quoted source wording</dt><dd>“${h(f.quote)}”</dd></div><div><dt>Plain-language observation</dt><dd>${h(f.observation)}</dd></div><div><dt>What access was involved?</dt><dd>${h(f.access)}</dd></div><div><dt>Source verification</dt><dd>${h(f.reviewCheck)}</dd></div></dl>${example?exampleAssessmentSteps(example.records[i]):''}</article>`).join('')}</div>
  ${exampleAiTip('evidence','Explain what each quoted passage supports, where the evidence is located, and what it does not establish.')}
  <div class="button-row">${btn('Next: understand the case','tab','data-group="exampleTab" data-tab="overview"','primary','arrow')}</div>`;
@@ -375,11 +375,11 @@ function examplePage(){
  <section class="panel"><h2>Suggested next steps</h2><p class="small">These are planning recommendations to validate against Zidane's real environment, not claims that the listed systems exist.</p><ol class="example-actions">${e.actions.map(a=>`<li>${h(a)}</li>`).join('')}</ol>${answers([4,5,6])}</section>
  ${exampleAiTip('Zidane relevance','Explain which behavior might be relevant to a transportable microreactor project. Separate known scenario facts, assumptions, possible impact and questions to check.')}
  <div class="button-row">${btn('Next: example report','tab','data-group="exampleTab" data-tab="report"','primary','arrow')}</div>`;
- const report=example?renderCaseReport(example,true):alert('The bundled example could not be loaded. Refresh to try again.','warning');
+ const report=example?`${stats([['Evidence findings',example.records.length,'All assessed','file'],['Retained',example.counts.retain??0,'General defensive lessons','check'],['Deferred',example.counts.defer??0,'Awaiting company context','clock'],['Excluded',example.counts.exclude??0,'Background or unsupported','shield']])}<section class="panel"><div class="section-head"><div><h2>Finding decisions at a glance</h2><p>This is a completed example, not an independent review.</p></div>${btn('See how each finding was filled out','tab','data-group="exampleTab" data-tab="evidence"','small','arrow')}</div>${table(['Finding','Decision','Reason'],example.records.map(r=>`<tr><td><strong>${h(r.candidate.title)}</strong></td><td>${badge(r.effective_evaluation.decision)}</td><td>${h(r.effective_evaluation.reason)}</td></tr>`))}</section>${renderCaseReport(example,true)}`:alert('The bundled example could not be loaded. Refresh to try again.','warning');
  const content={about,evidence,overview,attack,zidane,report};
- return `${head('WORKED EXAMPLE','Volt Typhoon: from report to Zidane','A read-only walkthrough using selected CISA advisory passages. Follow the same steps as the analysis workspace.')}
- <section class="example-intro"><div class="example-intro-main"><div class="eyebrow">Guided source-based walkthrough</div><h2>${h(e.title)}</h2><p>${h(e.scope)}</p><div class="button-row"><a class="btn small" href="${h(e.sourceUrl)}" target="_blank" rel="noopener noreferrer">Read CISA advisory</a>${btn('Download example report','download-volt-example','','small','download')}${btn('Start your own analysis','new-run','data-case="starter-volt-slides"','small','plus')}</div></div><aside class="example-review"><strong>Not an independent review</strong><p>${h(e.review)}</p><span>${h(e.sourceDate)}</span></aside></section>
- ${tabs([['about','About Zidane'],['evidence','Evidence'],['overview','Case overview'],['attack','ATT&CK techniques'],['zidane','Relevance to Zidane'],['report','Example report']],current,'exampleTab')}
+ return `${head('WORKED EXAMPLE','Volt Typhoon — completed case report','See what a finished Zidane report looks like. Open the walkthrough tabs to see exactly how the evidence and answers were entered.')}
+ <section class="example-intro"><div class="example-intro-main"><div class="eyebrow">READ-ONLY SAMPLE CASE</div><h2>${h(e.title)}</h2><p>${h(e.scope)}</p><div class="button-row"><a class="btn small" href="${h(e.sourceUrl)}" target="_blank" rel="noopener noreferrer">Read CISA advisory</a>${btn('Download example PDF','download-example-pdf','','primary','download')}${btn('Start your own analysis','new-run','data-case="starter-volt-slides"','small','plus')}</div></div><aside class="example-review"><strong>Not an independent review</strong><p>${h(e.review)}</p><span>${h(e.sourceDate)}</span></aside></section>
+ ${tabs([['report','Completed report'],['about','About Zidane'],['evidence','Evidence assessment'],['overview','Case overview'],['attack','ATT&CK techniques'],['zidane','Relevance to Zidane']],current,'exampleTab')}
  ${content[current]}`;
 }
 function exampleMarkdown(){return clientReportMarkdown(clientReport(exampleBundle()));}
@@ -1745,7 +1745,7 @@ async function importSelected() {
 }
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 document.addEventListener('toggle',event=>{const el=event.target;if(!el.isConnected||!el.matches('details[data-workflow-detail]'))return;ui[el.dataset.workflowDetail]=el.open;if(el.dataset.workflowDetail==='manualAssessmentOpen'){const form=el.querySelector('form[data-form="assessment"]');if(form)syncEvidencePlacement(form);}if((el.dataset.workflowDetail==='attackBrowseOpen'||el.dataset.workflowDetail==='attackManualOpen')&&el.open&&isAttackView())ensureAttackCatalog();},true);
-window.addEventListener('hashchange',()=>{const requested=location.hash.slice(2);if(requested===ui.page)return;if(!(requested in pages))return;if(busy){history.replaceState(null,'',`#/${ui.page}`);return;}if(!allowLeave()){history.replaceState(null,'',`#/${ui.page}`);return;}cancelDiscovery();const next=workflowPage(requested);Object.assign(ui,next.options,{page:next.page,modal:null,mobileMenu:false});if(next.page!==requested)history.replaceState(null,'',`#/${next.page}`);dirty=false;render();});
+window.addEventListener('hashchange',()=>{const requested=location.hash.slice(2);if(requested===ui.page)return;if(!(requested in pages))return;if(busy){history.replaceState(null,'',`#/${ui.page}`);return;}if(!allowLeave()){history.replaceState(null,'',`#/${ui.page}`);return;}cancelDiscovery();const next=workflowPage(requested);if(next.page==='example'&&ui.page!=='example')ui.exampleTab='report';Object.assign(ui,next.options,{page:next.page,modal:null,mobileMenu:false});if(next.page!==requested)history.replaceState(null,'',`#/${next.page}`);dirty=false;render();});
 
 async function boot(){
  try{
