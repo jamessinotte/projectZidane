@@ -340,10 +340,10 @@ function exampleAssessmentSteps(record){
  const fields=items=>'<dl>'+items.map(([label,value])=>'<div><dt>'+h(label)+'</dt><dd>'+h(value)+'</dd></div>').join('')+'</dl>';
  const profile=exampleBaseline.profile.assets.filter(p=>a.profile_asset_ids.includes(p.id)).map(p=>p.name+' ('+p.status+')').join('; ');
  return '<details class="passage-example"><summary>Completed example evidence assessment</summary>'
-  +'<h4>1. Evidence and access</h4>'+fields([['Source support',a.evidence_status],['Evidence explanation',a.evidence_reason],['Required access',a.required_access],['ATT&CK mapping',a.attack_ids.join(', ')]])
-  +'<h4>2. Connection to Zidane</h4>'+fields([['Company context',profile],['Connection status',a.connection_status],['Connection explanation',a.connection_reason],['Possible pathway',a.zidane_pathway],['Function affected',a.targetable_function],['Potential impact',a.consequence]])
-  +'<h4>3. Actions and uncertainty</h4>'+fields([['Next action',a.next_step],['Specific follow-up',a.solution_specifics],['Defensive requirement',a.defensive_requirement],['Intelligence requirement',a.intelligence_requirement],['Assumptions',a.assumptions],['Unknowns',a.unknowns],['Essential unknowns',a.essential_unknowns?'Yes':'No']])
-  +'<h4>4. Confidence and decision</h4>'+fields([['Relevance',a.relevance],['Source confidence',a.evidence_confidence.level+' — '+a.evidence_confidence.reason],['Zidane relevance confidence',a.relevance_confidence.level+' — '+a.relevance_confidence.reason],['Analyst decision',e.decision],['Decision rationale',e.reason],['Review status','No independent review recorded']])+'</details>';
+  +'<h4>1. Check source</h4>'+fields([['Source support',a.evidence_status],['Evidence explanation',a.evidence_reason],['Required access',a.required_access],['ATT&CK mapping',a.attack_ids.join(', ')]])
+  +'<h4>2. Connect to Zidane</h4>'+fields([['Company context',profile],['Connection status',a.connection_status],['Connection explanation',a.connection_reason]])
+  +'<h4>3. Impact &amp; action</h4>'+fields([['Possible pathway',a.zidane_pathway],['Function affected',a.targetable_function],['Potential impact',a.consequence],['Next action',a.next_step],['Specific follow-up',a.solution_specifics],['Defensive requirement',a.defensive_requirement],['Intelligence requirement',a.intelligence_requirement],['Assumptions',a.assumptions],['Unknowns',a.unknowns],['Essential unknowns',a.essential_unknowns?'Yes':'No']])
+  +'<h4>4. Decide</h4>'+fields([['Relevance',a.relevance],['Source confidence',a.evidence_confidence.level+' — '+a.evidence_confidence.reason],['Zidane relevance confidence',a.relevance_confidence.level+' — '+a.relevance_confidence.reason],['Analyst decision',e.decision],['Decision rationale',e.reason],['Review status','No independent review recorded']])+'</details>';
 }
 function examplePage(){
  const e=VOLT_EXAMPLE;

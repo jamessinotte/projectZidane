@@ -31,6 +31,17 @@ test('browser workflow handles unsupported AI and a pending request across passa
   globalThis.BroadcastChannel=undefined;
   await import('../dist/app.js');
   await waitFor(()=>document.querySelector('[data-action="new-run"]'));
+  // The worked example opens without creating or changing an analyst run.
+  document.querySelector('[data-nav="example"]').click();
+  document.querySelector('[data-group="exampleTab"][data-tab="evidence"]').click();
+  assert.equal(document.querySelectorAll('.example-findings .passage-example').length,4);
+  assert.match(document.querySelector('.example-findings .passage-example').textContent,/Check source.*Connect to Zidane.*Impact & action.*Decide/s);
+  document.querySelector('[data-group="exampleTab"][data-tab="report"]').click();
+  assert.match(document.querySelector('.report-heading').textContent,/WORKED EXAMPLE.*No reviewer decisions/s);
+  assert.ok(document.querySelector('[data-action="download-example-pdf"]'));
+  assert.deepEqual([...document.querySelectorAll('.report-status')].map(x=>x.textContent),['Deferred','Retained','Retained','Deferred']);
+  assert.equal(document.querySelector('[data-action="export-misp"]'),null);
+  document.querySelector('[data-nav="overview"]').click();
   document.querySelector('[data-action="new-run"]').click();
   const create=await waitFor(()=>document.querySelector('form[data-form="new-run"]'));
   create.querySelector('[name="name"]').value='Test analysis';
